@@ -30,6 +30,7 @@ internal object MusicWidgetCore {
 
     private const val PREFS = "widget_music_state"
     private const val KEY_TITLE = "title"
+    private const val KEY_ARTIST = "artist"
     private const val KEY_IS_PLAYING = "isPlaying"
     private const val COVER_FILE = "widget_cover.png"
 
@@ -56,6 +57,8 @@ internal object MusicWidgetCore {
         val specs = listOf(
             MusicPlayerWidgetProvider::class.java to 120,
             MusicPlayerPadWidgetProvider::class.java to 55,
+            XiaomiWidePlaybackWidgetProvider::class.java to 110,
+            XiaomiCompactPlaybackWidgetProvider::class.java to 110,
         )
         for ((cls, fallbackH) in specs) {
             val ids = manager.getAppWidgetIds(ComponentName(context, cls))
@@ -81,6 +84,7 @@ internal object MusicWidgetCore {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit()
                 .putString(KEY_TITLE, title)
+                .putString(KEY_ARTIST, artist)
                 .putBoolean(KEY_IS_PLAYING, isPlaying)
                 .apply()
             if (coverBitmap != null) {
@@ -130,19 +134,25 @@ internal object MusicWidgetCore {
         }
     }
 
-    /** 按当前落盘状态重绘两个小部件（换壁纸/改外观后也走这里）。 */
+    /** 按当前落盘状态重绘原有安卓小组件与小米小组件（换壁纸/改外观后也走这里）。 */
     fun refreshAll(context: Context) {
         val title = stateTitle(context)
+        val artist = stateArtist(context)
         val isPlaying = stateIsPlaying(context)
         val cover = cachedCover(context)
         pushToWidgets(context, title = title, isPlaying = isPlaying, cover = cover)
         // 2026-12-12 精简：歌词 / 快捷 2×2 / 快捷 1×1 三个小部件已删除，
         // 只保留手机 4×2 与平板 2×1 两个播放控制小部件。
         PadWidgetCore.refreshPlayer(context, title, isPlaying, cover)
+        // 小米桌面专属的两个小组件（2×2 / 4×2）：与原有安卓小组件共用同一份落盘状态与封面缓存。
+        runCatching { XiaomiWidgetRenderer.refreshAll(context, title, artist, isPlaying, cover) }
     }
 
     internal fun stateTitle(context: Context): String? =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_TITLE, null)
+
+    internal fun stateArtist(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ARTIST, null)
 
     internal fun stateIsPlaying(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_IS_PLAYING, false)
@@ -375,7 +385,7 @@ class MusicPlayerWidgetProvider : AppWidgetProvider() {
             MusicWidgetCore.updateAll(
                 context,
                 intent.getStringExtra("title"),
-                null,
+                MusicWidgetCore.stateArtist(context),
                 MusicWidgetCore.cachedCover(context),
                 intent.getBooleanExtra("isPlaying", false)
             )

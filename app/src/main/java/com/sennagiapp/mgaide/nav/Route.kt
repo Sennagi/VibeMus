@@ -65,6 +65,14 @@ sealed interface Route : top.yukonga.miuix.kmp.nav.core.NavKey {
     @Serializable
     data object SettingsAudio : Route
 
+    /** 设置 → 小组件 → 桌面小组件（原有安卓小组件） */
+    @Serializable
+    data object SettingsWidgets : Route
+
+    /** 设置 → 小组件 → 小米小组件（小米桌面专属 2×2 / 4×2） */
+    @Serializable
+    data object SettingsXiaomiWidgets : Route
+
     /** 设置 → 音频 → 屏蔽歌手（曲库全量歌手 + 勾选屏蔽） */
     @Serializable
     data object BlockedArtists : Route

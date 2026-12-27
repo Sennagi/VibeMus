@@ -77,6 +77,23 @@ fun SettingsScreen(onBack: () -> Unit) {
         }
         item {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                SectionHeader(tr("小组件", ja = "ウィジェット", en = "Widgets", hk = "小組件"), containerPadding = 16.dp)
+                SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
+                    ArrowPreference(
+                        title = tr("桌面小组件", ja = "ホーム画面ウィジェット", en = "Home screen widgets", hk = "桌面小組件"),
+                        summary = tr("原有安卓小组件：播放控制（4×2 / 2×1）", ja = "従来の Android ウィジェット：再生コントロール（4×2 / 2×1）", en = "Original Android widgets: playback controls (4×2 / 2×1)", hk = "原有安卓小組件：播放控制（4×2 / 2×1）"),
+                        onClick = { navController?.push(Route.SettingsWidgets) }
+                    )
+                    ArrowPreference(
+                        title = tr("小米小组件", ja = "Xiaomi ウィジェット", en = "Xiaomi widgets", hk = "小米小組件"),
+                        summary = tr("小米桌面专属：2×2 与 4×2，支持一键添加", ja = "Xiaomi ホーム専用：2×2・4×2 をワンタップで追加", en = "Exclusive to Xiaomi Home: 2×2 and 4×2 with one-tap add", hk = "小米桌面專屬：2×2 與 4×2，支援一鍵添加"),
+                        onClick = { navController?.push(Route.SettingsXiaomiWidgets) }
+                    )
+                }
+            }
+        }
+        item {
+            Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 SectionHeader(tr("应用", ja = "アプリ", en = "App", hk = "應用"), containerPadding = 16.dp)
                 SettingsGroupCard(modifier = Modifier.fillMaxWidth()) {
                     ArrowPreference(

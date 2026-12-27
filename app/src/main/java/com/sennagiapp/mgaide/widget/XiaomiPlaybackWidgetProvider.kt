@@ -18,9 +18,8 @@ import android.os.Bundle
 import android.util.Log
 import android.util.LruCache
 import android.util.SizeF
+import android.util.TypedValue
 import android.widget.RemoteViews
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.createBitmap
 import com.sennagiapp.mgaide.R
 import kotlin.math.roundToInt
@@ -33,7 +32,8 @@ import kotlin.math.roundToInt
  * - 4×2 直接复用原有安卓 4×2 小组件的布局（[MusicWidgetCore.layoutId]）、位图背景合成
  *   （模糊封面 / 取色流光 / 彩色流光）与深浅色板，支持同一套背景设计修改能力，
  *   不套字号缩放与适应布局留白；
- * - 2×2 封面铺满 + 底部渐变遮罩，按封面主色动态上色；
+ * - 2×2 独立版式（左上小封面 + 右上打开应用 + 歌名/艺术家 + 上一首/播放/下一首），
+ *   背景与深浅配色同样走 [WidgetStyleStore]（与 4×2 同一套背景合成与色板）；
  * - 数据源复用现有 [MusicWidgetCore] 的落盘状态与封面缓存，控制按钮复用
  *   [MusicWidgetCore.servicePendingIntent] 发往 PlaybackService 的既有动作。
  */
@@ -90,6 +90,7 @@ internal enum class XiaomiWidgetVariant(
 
 private const val ACTION_MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
 private const val TAG = "XiaomiWidget"
+private const val XIAOMI_WIDGET_ARTWORK_SAMPLE_PX = 512
 
 private data class XiaomiWidgetState(
     val title: String? = null,
@@ -105,9 +106,6 @@ internal object XiaomiWidgetRenderer {
     private var preparedArtworkSource: Bitmap? = null
     private val preparedArtwork = LruCache<ArtworkGeometry, Bitmap>(8)
     private var placeholder: Pair<Int, Bitmap>? = null
-    private var colorSource: Bitmap? = null
-    private var sourceColor: Color? = null
-    private var containerColors: Pair<XiaomiWidgetContainerColors, XiaomiWidgetContainerColors>? = null
 
     /** App 内播放状态变化（[MusicWidgetCore.refreshAll]）→ 刷新两个小米小组件。 */
     @Synchronized
@@ -154,12 +152,23 @@ internal object XiaomiWidgetRenderer {
             return
         }
         val launch = MusicWidgetCore.openAppPendingIntent(context)
-        val accent = colorForArtwork(artwork)
-        val palette = if (accent != null) {
-            containerColors ?: (xiaomiWidgetContainerColors(accent, dark = false) to
-                xiaomiWidgetContainerColors(accent, dark = true)).also { containerColors = it }
-        } else null
+        // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
+        val compactDark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
+        val compactPalette = widgetPalette(compactDark)
         fun viewsForSize(width: Float, height: Float) = RemoteViews(context.packageName, variant.layout).apply {
+            setImageViewBitmap(
+                R.id.widget_background,
+                composeWidgetBackground(
+                    context = context,
+                    key = WidgetStyleStore.KEY_PLAYER,
+                    cover = artwork,
+                    wDp = width.roundToInt().coerceAtLeast(64),
+                    hDp = height.roundToInt().coerceAtLeast(64),
+                    dark = compactDark,
+                ),
+            )
+            // 圆角不烘进位图：与 4×2 同口径，交给宿主按真实尺寸裁（小米紧凑档 18dp）
+            applyWidgetBackgroundOutline(this, R.id.widget_background, compact = true)
             setTextViewText(
                 R.id.widget_title,
                 if (state.hasTrack) state.title?.takeIf(String::isNotBlank)
@@ -172,10 +181,9 @@ internal object XiaomiWidgetRenderer {
                     ?: context.getString(R.string.widget_xiaomi_unknown_artist)
                 else context.getString(R.string.widget_xiaomi_empty),
             )
-            // 背景保持封面铺满 + 底部渐变（沿用旧版 2×2 背景）
-            val cover = coverForLayout(context, width, height, artwork)
-            if (cover == null) setImageViewResource(R.id.widget_artwork, R.drawable.mg_ic_album_placeholder)
-            else setImageViewBitmap(R.id.widget_artwork, cover)
+            // DIP 单位 = 不吃系统字体缩放；小米 2×2 固定基准字号（与 4×2 同口径）
+            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f)
+            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 13f)
             // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
             val thumb = compactCoverThumb(context, artwork)
             if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
@@ -201,7 +209,14 @@ internal object XiaomiWidgetRenderer {
             bindControl(R.id.widget_previous, 102, "ACTION_PREVIOUS")
             bindControl(R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE")
             bindControl(R.id.widget_next, 101, "ACTION_NEXT")
-            applyArtworkPalette(context, palette)
+            // 文字与图标颜色跟 widgetPalette（与背景位图的深浅薄膜同一口径）
+            setTextColor(R.id.widget_title, compactPalette.title)
+            setTextColor(R.id.widget_artist, compactPalette.state)
+            for (id in intArrayOf(
+                R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next, R.id.widget_open_app,
+            )) {
+                setInt(id, "setColorFilter", compactPalette.iconTint)
+            }
         }
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
@@ -266,61 +281,6 @@ internal object XiaomiWidgetRenderer {
                 Log.w(TAG, "Could not deliver Xiaomi playback widget", exception)
             }
         }
-    }
-
-    private fun colorForArtwork(artwork: Bitmap?): Color? {
-        if (colorSource !== artwork) {
-            colorSource = artwork
-            sourceColor = artwork?.extractXiaomiArtworkColor()
-            containerColors = null
-        }
-        return sourceColor
-    }
-
-    private fun RemoteViews.applyArtworkPalette(
-        context: Context,
-        palette: Pair<XiaomiWidgetContainerColors, XiaomiWidgetContainerColors>?,
-    ) {
-        val background = palette?.let { it.first.background.toArgb() to it.second.background.toArgb() }
-        val foreground = palette?.let { it.first.foreground.toArgb() to it.second.foreground.toArgb() }
-        // SRC_ATOP recolors the existing gradient while preserving its alpha and shape.
-        setArtworkColor(context, R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
-        setArtworkColor(context, R.id.widget_title, "setTextColor", foreground, android.R.color.white)
-        setArtworkColor(context, R.id.widget_artist, "setTextColor", foreground, R.color.widget_xiaomi_compact_fallback_artist)
-        for (id in intArrayOf(
-            R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next, R.id.widget_open_app,
-        )) {
-            setArtworkColor(context, id, "setColorFilter", foreground, android.R.color.white)
-        }
-    }
-
-    private fun RemoteViews.setArtworkColor(
-        context: Context,
-        id: Int,
-        method: String,
-        colors: Pair<Int, Int>?,
-        fallback: Int,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (colors == null) setColor(id, method, fallback)
-            else setColorInt(id, method, colors.first, colors.second)
-        } else {
-            val dark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-            val color = colors?.let { if (dark) it.second else it.first } ?: context.getColor(fallback)
-            setInt(id, method, color)
-        }
-    }
-
-    private fun coverForLayout(
-        context: Context,
-        width: Float,
-        height: Float,
-        artwork: Bitmap?,
-    ): Bitmap? {
-        // API 31+ 宿主按 ImageView 的圆角背景 + outline 原生裁切，封面位图原样传入。
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return artwork
-        // API 30 没有原生圆角裁剪，这里用 BitmapShader 自己烘圆角位图（整卡背景，圆角 16dp）。
-        return roundedArtwork(context, width, height, 16f, artwork)
     }
 
     /** 2×2 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图。 */

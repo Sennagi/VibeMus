@@ -8,7 +8,7 @@
 
 | 能力 | 说明 |
 | --- | --- |
-| 小米小组件 2×2 | 背景沿用封面铺满 + 底部渐变遮罩；布局为左上小圆角封面 + 右上打开应用图标、歌名 / 艺术家、底部上一首 / 播放暂停 / 下一首，按封面主色动态上色 |
+| 小米小组件 2×2 | 布局为左上小圆角封面 + 右上打开应用图标、歌名 / 艺术家、底部上一首 / 播放暂停 / 下一首；背景与 4×2 同源（同一套位图合成背景：模糊封面 / 取色流光 / 彩色流光 + 深浅色板），受设置页深浅模式 / 背景模式控制 |
 | 小米小组件 4×2 | 承接原有安卓 4×2 小组件的设计：位图合成背景（模糊封面 / 取色流光 / 彩色流光）+ 左侧圆角封面 + 右侧状态/歌名 + 上一首 / 播放 / 下一首，支持同一套背景设计与深浅主题 |
 | 一键添加 | 设置页点一下，直接调起小米桌面安装小部件；权限不足自动引导去授权，成功后弹「添加成功」 |
 | 设置双入口 | 设置 → 「小组件」分区下分 **桌面小组件**（原有安卓小组件）与 **小米小组件**（小米桌面专属）两个入口 |
@@ -26,7 +26,7 @@
 | Provider 类 | `MusicPlayerWidgetProvider`（4×2）、`MusicPlayerPadWidgetProvider`（Pad 2×1） | `XiaomiWidePlaybackWidgetProvider`（4×2）、`XiaomiCompactPlaybackWidgetProvider`（2×2） |
 | 尺寸规格 | 4×2 可缩放、Pad 2×1 | 4×2（300×110dp，4×2 格）、2×2（110×110dp，2×2 格），`resizeMode=none` |
 | 布局 | 自研 `widget_music_player.xml`（4×2）、`widget_music_player_pad.xml`（Pad 2×1） | 4×2 复用 `widget_music_player.xml`；2×2 独立 `widget_xiaomi_player_compact.xml` |
-| 背景 / 上色 | 位图合成背景（模糊封面 / 取色流光 / 彩色流光）+ 深浅色板 | 4×2 与原有安卓 4×2 共用同一套 `composeWidgetBackground` + `widgetPalette`；2×2 按封面主色经 Miuix `colorsFromSeed` 生成 `primaryContainer / onPrimaryContainer`，日/夜两套 |
+| 背景 / 上色 | 位图合成背景（模糊封面 / 取色流光 / 彩色流光）+ 深浅色板 | 4×2 与原有安卓 4×2 共用同一套 `composeWidgetBackground` + `widgetPalette`；2×2 同样走 `composeWidgetBackground(KEY_PLAYER)` + `resolveDark` + `widgetPalette`（与 4×2 同一套背景与深浅，受设置页控制） |
 | Manifest 标记 | 普通 `APPWIDGET_UPDATE`，`exported=true` | 额外声明 `miuiWidget=true`、`miuiAutoScale=false`，接收 `miui.appwidget.action.APPWIDGET_UPDATE`，`exported=false` |
 | 添加方式 | 系统 `requestPinAppWidget`（不支持时提示去桌面长按添加） | 小米私有广播 `com.miui.home.launcher.action.INSTALL_WIDGET` |
 | 设置入口 | 设置 → 小组件 → 桌面小组件（预览 + 四行外观设置 + 添加） | 设置 → 小组件 → 小米小组件（4×2 预览 + 两行外观设置 + 添加） |
@@ -110,14 +110,13 @@ MusicPlaybackController.updateWidget()
 | 文件 | 作用 |
 | --- | --- |
 | `res/layout/widget_music_player.xml` | 4×2 通用版式（原有安卓 4×2 与小米 4×2 共用）：`widget_background` 位图背景 + 左侧 `widget_cover` + 右侧 `widget_state_label` / `widget_title` + 底部 `widget_prev / widget_play_pause / widget_next` |
-| `res/layout/widget_xiaomi_player_compact.xml` | 2×2：背景 `widget_artwork`（封面铺满）+ `widget_artwork_fade`（底部渐变）；内容为左上 `widget_cover`（48dp 圆角小封面，底 `@drawable/widget_xiaomi_compact_cover_background`）+ 右上 `widget_open_app`（28dp 图标）+ `widget_title`（18sp 粗体）+ `widget_artist`（13sp）+ 底部 `widget_previous / widget_play_pause / widget_next` 三等分按钮（36dp 高） |
+| `res/layout/widget_xiaomi_player_compact.xml` | 2×2：背景 `widget_background`（`composeWidgetBackground` 位图，fitXY + 圆角 outline，与 4×2 同款）；内容为左上 `widget_cover`（48dp 圆角小封面，底 `@drawable/widget_xiaomi_compact_cover_background`）+ 右上 `widget_open_app`（28dp 图标）+ `widget_title`（18sp 粗体）+ `widget_artist`（13sp）+ 底部 `widget_previous / widget_play_pause / widget_next` 三等分按钮（36dp 高） |
 | `res/drawable/widget_xiaomi_compact_cover_background.xml` | 2×2 左上小封面圆角底（`widget_xiaomi_compact_cover_corner` 10dp + 细描边） |
 | `res/drawable/mg_ic_widget_cast.xml` | 2×2 右上「打开应用」图标（投屏样式，点击打开 VibeMus） |
-| `res/drawable/widget_xiaomi_background.xml` | 2×2 圆角底：`@dimen/widget_xiaomi_corner_radius` + `@color/widget_xiaomi_surface` |
-| `res/drawable/widget_xiaomi_artwork_fade.xml` | 2×2 底部渐变（透明 → 60% 黑 → 94% 黑） |
-| `res/values/widget_xiaomi_dimens.xml` | 2×2 卡片圆角 16dp；小封面 48dp、圆角 10dp |
-| `res/values-v31/widget_xiaomi_dimens.xml` | API 31+ 圆角改用系统 `@android:dimen/system_app_widget_background_radius` |
-| `res/values/widget_xiaomi_colors.xml` + `values-night/...` | 2×2 无封面时的兜底色板（日：`#FFF5F7F9` / 次要文字 `#FF5C5C5C`；夜：`#FF121417` / `#FFB8B8B8`） |
+| `res/drawable/widget_xiaomi_background.xml` | 2×2 初始占位圆角底：`@dimen/widget_xiaomi_corner_radius` + `@color/widget_xiaomi_surface`（位图渲染前占位；渲染后由 `applyWidgetBackgroundOutline` 换成圆角 outline） |
+| `res/values/widget_xiaomi_dimens.xml` | 2×2 占位卡片圆角 16dp；小封面 48dp、圆角 10dp |
+| `res/values-v31/widget_xiaomi_dimens.xml` | API 31+ 占位圆角改用系统 `@android:dimen/system_app_widget_background_radius` |
+| `res/values/widget_xiaomi_colors.xml` + `values-night/...` | 2×2 占位底与小封面底色 `widget_xiaomi_surface`（日：`#FFF5F7F9`；夜：`#FF121417`） |
 
 图标直接复用 VibeMus 现有资源：`mg_ic_widget_play / mg_ic_widget_pause / mg_ic_widget_skip_previous / mg_ic_widget_skip_next`、占位图 `mg_ic_album_placeholder`，没有另画一套。
 
@@ -135,21 +134,17 @@ MusicPlaybackController.updateWidget()
 
 - **4×2**：沿用原有安卓 4×2 的 `widgetRenderSizes()` + `widgetResponsiveViews()`：API 31+ 读 `OPTION_APPWIDGET_SIZES` 的候选尺寸（过滤后最多挑 4 份），低版本退回 `OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT` 的横/竖两份；兜底尺寸 300×110dp。
 - **2×2**：API 31+ 读 `OPTION_APPWIDGET_SIZES` 的候选尺寸（去重、最多 16 个），每个尺寸各生成一份 `RemoteViews`，用 `RemoteViews(Map<SizeF, RemoteViews>)` 一次提交，桌面按实际落点挑最合适的；API 30 退回 `OPTION_APPWIDGET_MIN/MAX_WIDTH/HEIGHT` 的横/竖两份（min==max 时只出一份）。
-- 2×2 圆角裁剪优先交给宿主：根布局 `clipToOutline=true` + 圆角背景；API 31+ 封面与小封面位图原样传入，由 `ImageView` 的圆角背景 + outline 裁切；API 30 没有原生裁剪，`coverForLayout()` / `compactCoverThumb()` 用 `BitmapShader`（`roundedArtwork()`）自己烘圆角位图（整卡 16dp / 小封面 10dp），无封面时用 `mg_ic_album_placeholder` 烘占位位图。
+- 2×2 圆角裁剪优先交给宿主：背景位图不烘圆角，`setImageViewBitmap(widget_background)` 后调 `applyWidgetBackgroundOutline(views, R.id.widget_background, compact = true)`（小米设备 18dp 圆角 outline + `clipToOutline`），根布局同样 `clipToOutline=true` + 占位圆角底；API 31+ 小封面位图原样传入，由 `ImageView` 的圆角背景 + outline 裁切；API 30 由 `compactCoverThumb()` 用 `BitmapShader`（`roundedArtwork()`）自己烘圆角位图（小封面 10dp），无封面时用 `mg_ic_album_placeholder` 烘占位位图。
 - 每次 `updateAppWidget` 都包 `try/catch RuntimeException`，防止位图超 Binder 事务上限把桌面刷新带崩。
 
-### 4.4 封面主色上色（2×2）
+### 4.4 背景与深浅配色（2×2 与 4×2 同源）
 
-代码在 `XiaomiWidgetArtwork.kt`：
+2×2 已移除旧背景（封面铺满 + 底部渐变遮罩 + 封面主色上色），改为与 4×2 完全同一套：
 
-1. `Bitmap.extractXiaomiArtworkColor()`：按 32×32 网格采样，跳过透明（alpha < 128）与过暗/过亮（亮度不在 `0.05..0.95`）像素，按饱和度加权 `weight = 0.25 + saturation * 1.75` 求平均色；全无有效像素时退回所有不透明像素的平均色。
-2. `xiaomiWidgetContainerColors(seed, dark)`：调用 Miuix 的
-   `colorsFromSeed(seed, ThemeColorSpec.Spec2021, ThemePaletteStyle.Cmf, dark)`，
-   取 `primaryContainer` 当背景、`onPrimaryContainer` 当前景，得到浅色/深色两套。
-3. `XiaomiWidgetRenderer.applyArtworkPalette()`（仅 2×2）：
-   - 渐变层 `widget_artwork_fade` 用 `setColorFilter`（ImageView 默认 SRC_ATOP，保留渐变 alpha 和形状）；标题 / 按钮染前景色；艺术家回退色 `#ADFFFFFF`。
-   - **API 31+** 用 `RemoteViews.setColorInt(id, method, notNight, night)` 一次带日/夜两色，由系统按当前模式挑；API 30 用 `setInt` 按 `uiMode` 手动二选一。
-   - 无封面（取不到主色）时全部回退 XML 里的 `widget_xiaomi_*` 色板。
+- 背景：`composeWidgetBackground(context, WidgetStyleStore.KEY_PLAYER, artwork, wDp, hDp, dark = compactDark)` 烘位图，按设置页「背景模式」三档 —— `FOLLOW_COVER` 模糊封面、`TONE_FLOW` 取色流光、`COLOR_FLOW` 彩色流光；
+- 深浅：`WidgetStyleStore.resolveDark(context, KEY_PLAYER, artwork)` 解析（跟随系统 / 跟随播放界面 / 深色 / 浅色），文字与图标色走 `widgetPalette(compactDark)`（`widget_title` 用 `title`、`widget_artist` 用 `state`、四个图标 `setColorFilter(iconTint)`）；
+- 圆角：`applyWidgetBackgroundOutline(views, R.id.widget_background, compact = true)`；
+- 设置页切换深浅模式 / 背景模式 → `saveAppearanceToAll` → `MusicWidgetCore.refreshAll()` → `XiaomiWidgetRenderer.refreshAll()` → 2×2 与 4×2 一起重绘，无需重新添加小组件。
 
 ### 4.5 交互
 
@@ -261,17 +256,15 @@ flowchart TD
 
 | 文件 | 作用 |
 | --- | --- |
-| `app/src/main/java/com/sennagiapp/mgaide/widget/XiaomiPlaybackWidgetProvider.kt` | 小米小组件基类 + 2×2 / 4×2 两个 Provider、`XiaomiWidgetVariant`、`XiaomiWidgetRenderer`（4×2 复用 `MusicWidgetCore.renderForId`；2×2 渲染、尺寸、封面裁切、上色） |
+| `app/src/main/java/com/sennagiapp/mgaide/widget/XiaomiPlaybackWidgetProvider.kt` | 小米小组件基类 + 2×2 / 4×2 两个 Provider、`XiaomiWidgetVariant`、`XiaomiWidgetRenderer`（4×2 复用 `MusicWidgetCore.renderForId`；2×2 渲染走 `composeWidgetBackground` + `resolveDark` + `widgetPalette`，含尺寸适配与小封面裁切） |
 | `app/src/main/java/com/sennagiapp/mgaide/widget/XiaomiWidgetPinning.kt` | 小米安装广播、权限/AppOp 检查、权限引导 Intent、成功确认、原生 `requestNativeWidgetPin` 回落 |
-| `app/src/main/java/com/sennagiapp/mgaide/widget/XiaomiWidgetArtwork.kt` | 2×2 封面主色提取 + Miuix `colorsFromSeed` 容器色生成 |
 | `app/src/main/java/com/sennagiapp/mgaide/ui/settings/SettingsWidgetsScreen.kt` | 两个设置二级页（桌面小组件 / 小米小组件），含实拍预览与外观自定义卡片 |
 | `app/src/main/java/com/sennagiapp/mgaide/ui/settings/WidgetPreview.kt` | 小组件实拍预览组件（自旧 MGAide 恢复，安卓 4×2 与小米 4×2 设置页共用） |
 | `app/src/main/res/layout/widget_xiaomi_player_compact.xml` | 2×2 布局（小封面 + 打开应用 + 歌名/艺术家 + 三键） |
 | `app/src/main/res/drawable/widget_xiaomi_compact_cover_background.xml` | 2×2 小封面圆角底 |
 | `app/src/main/res/drawable/mg_ic_widget_cast.xml` | 2×2 右上打开应用图标 |
-| `app/src/main/res/drawable/widget_xiaomi_background.xml` | 2×2 圆角背景 |
-| `app/src/main/res/drawable/widget_xiaomi_artwork_fade.xml` | 2×2 底部渐变 |
-| `app/src/main/res/values/widget_xiaomi_dimens.xml` | 2×2 圆角尺寸 |
+| `app/src/main/res/drawable/widget_xiaomi_background.xml` | 2×2 初始占位圆角背景（渲染前占位） |
+| `app/src/main/res/values/widget_xiaomi_dimens.xml` | 2×2 圆角与小封面尺寸 |
 | `app/src/main/res/values-v31/widget_xiaomi_dimens.xml` | API 31+ 系统小部件圆角 |
 | `app/src/main/res/values/widget_xiaomi_colors.xml` | 日间色板 |
 | `app/src/main/res/values-night/widget_xiaomi_colors.xml` | 夜间色板 |
@@ -299,12 +292,11 @@ flowchart TD
 | 小米小组件页预览复用 `WidgetPreview`（`textScale=1f`、`layoutMode=0`） | 与桌面小米 4×2 实际渲染（关闭字号缩放与适应布局）保持一致，所见即所得 |
 | 设置页恢复实拍预览 + 外观下拉（旧 MGAide 口径） | 与旧版体验一致，改外观前能直接看到效果；下拉复用现有 `MgGlassDropdownPreference` |
 | 4×2 关闭 `applyTextScale` 与 `applyLayoutPadding` | 小米 4×2 为固定 4×2 格（`resizeMode=none`），不需要字号缩放与适应布局留白 |
-| 2×2 保留独立版式与封面主色上色 | 2×2 面积小，需要封面铺满 + 底部渐变 + 主色容器色；布局改为参考图的「左上小封面 + 右上打开应用 + 歌名/艺术家 + 三键」，背景层（封面铺满 + 渐变 + 主色着色）保持不变 |
+| 2×2 保留独立版式，背景与深浅与 4×2 同源 | 布局为参考图的「左上小封面 + 右上打开应用 + 歌名/艺术家 + 三键」；背景统一走 `composeWidgetBackground(KEY_PLAYER)` + `resolveDark` + `widgetPalette`，与 4×2 同一套背景模式（模糊封面 / 取色流光 / 彩色流光）与深浅设置，改背景只改一处 |
 | 只保留 `XIAOMI_WIDE / XIAOMI_COMPACT` 两个变体，独立成 `XiaomiPlaybackWidgetProvider` | VibeMus 已有自己的安卓小组件与渲染体系，不覆盖原有实现 |
 | 直接读 `MusicWidgetCore` 落盘的 `title / artist / isPlaying` 与封面缓存 | 复用现有持久化状态与封面缓存，冷启动 `onUpdate` 也能重绘 |
 | 复用 `WidgetUpdater` 的 Coil 封面加载链路 + `cachedCover()` | 沿用现有封面加载、磁盘缓存与原子写逻辑 |
 | `MusicWidgetCore.servicePendingIntent()` 直接发 `PlaybackService` 既有 `ACTION_*` | 复用现有控制通道 |
-| 2×2 取色固定 `ThemePaletteStyle.Cmf` + `ThemeColorSpec.Spec2021` | 保持与 Miuix 默认容器色一致的观感 |
 | 控件图标复用 `mg_ic_widget_*` | 减少重复资源，视觉与现有小组件统一 |
 | 非小米桌面回落钉 `MusicPlayerPadWidgetProvider` / `MusicPlayerWidgetProvider` | 对应 VibeMus 自己的安卓小组件 |
 
@@ -330,6 +322,12 @@ flowchart TD
 
 - 2×2 布局按参考图改为：左上 48dp 圆角小封面 + 右上打开应用图标、18sp 粗体歌名 + 13sp 艺术家、底部三等分上一首 / 播放暂停 / 下一首；背景仍沿用封面铺满 + 底部渐变 + 封面主色着色。
 - 修复：RemoteViews 不允许 `android.widget.Space`（宿主报 `Class not allowed to be inflated` → 桌面显示「载入窗口小部件时出现问题」），已改用空白 `FrameLayout` 占位；`assembleRelease` 通过并已装机，日志无 InflateException，桌面 2×2 小组件已正常渲染（小封面、右上图标、歌名/艺术家、三键）。
+
+### 2×2 背景改为与 4×2 同源（本轮）
+
+- 2×2 移除旧的「封面铺满 + 底部渐变遮罩 + 封面主色上色」背景（删除 `XiaomiWidgetArtwork.kt`、`widget_xiaomi_artwork_fade.xml` 与无引用色值），布局新增 `widget_background`，渲染改调 `composeWidgetBackground(KEY_PLAYER)` + `resolveDark` + `widgetPalette` + `applyWidgetBackgroundOutline(compact = true)`。
+- `./gradlew assembleRelease` 编译通过（版本号未改，仍为 `versionCode 10000 / versionName 1.0.0`）。
+- 真机（M610BB 无线调试）本轮验证时未在线（`adb connect` 超时），尚未装机截图确认；待设备在线后覆盖安装，切换设置页深浅模式 / 背景模式确认 2×2 背景与 4×2 同步变化。
 
 ### 尚未真机验证
 

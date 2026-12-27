@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 小米小组件 2×2：背景沿用封面铺满 + 底部渐变；内容为左上小封面 + 右上打开应用、
-     歌名 / 艺术家、上一首 / 播放暂停 / 下一首 -->
+<!-- 小米小组件 2×2：背景与 4×2 同源（composeWidgetBackground 位图 + 圆角 outline），
+     内容为左上小封面 + 右上打开应用、歌名 / 艺术家、上一首 / 播放暂停 / 下一首 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -12,20 +12,13 @@
     tools:targetApi="s">
 
     <ImageView
-        android:id="@+id/widget_artwork"
+        android:id="@+id/widget_background"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:background="@drawable/widget_xiaomi_background"
+        android:clipToOutline="true"
         android:importantForAccessibility="no"
-        android:scaleType="centerCrop"
-        android:src="@drawable/mg_ic_album_placeholder" />
-
-    <ImageView
-        android:id="@+id/widget_artwork_fade"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:importantForAccessibility="no"
-        android:scaleType="fitXY"
-        android:src="@drawable/widget_xiaomi_artwork_fade" />
+        android:scaleType="fitXY" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -88,7 +81,7 @@
             android:includeFontPadding="false"
             android:maxLines="1"
             android:text="@string/widget_xiaomi_empty"
-            android:textColor="@color/widget_xiaomi_compact_fallback_artist"
+            android:textColor="#D9FFFFFF"
             android:textSize="13sp" />
 
         <LinearLayout

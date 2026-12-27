@@ -329,7 +329,7 @@ flowchart TD
 ### 2×2 布局改版（本轮）
 
 - 2×2 布局按参考图改为：左上 48dp 圆角小封面 + 右上打开应用图标、18sp 粗体歌名 + 13sp 艺术家、底部三等分上一首 / 播放暂停 / 下一首；背景仍沿用封面铺满 + 底部渐变 + 封面主色着色。
-- `assembleRelease` 通过并已装机；锁屏上的 2×2 小组件截屏确认已按新布局渲染（小封面、右上图标、歌名/艺术家、三键）。
+- 修复：RemoteViews 不允许 `android.widget.Space`（宿主报 `Class not allowed to be inflated` → 桌面显示「载入窗口小部件时出现问题」），已改用空白 `FrameLayout` 占位；`assembleRelease` 通过并已装机，日志无 InflateException，桌面 2×2 小组件已正常渲染（小封面、右上图标、歌名/艺术家、三键）。
 
 ### 尚未真机验证
 

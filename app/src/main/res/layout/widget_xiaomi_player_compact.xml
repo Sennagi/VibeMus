@@ -61,7 +61,8 @@
                 android:tint="@android:color/white" />
         </RelativeLayout>
 
-        <Space
+        <!-- RemoteViews 不允许 Space，用空白 FrameLayout 撑开上下间距 -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1" />

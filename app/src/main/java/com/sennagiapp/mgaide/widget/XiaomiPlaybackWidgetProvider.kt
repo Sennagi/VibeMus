@@ -172,23 +172,35 @@ internal object XiaomiWidgetRenderer {
                     ?: context.getString(R.string.widget_xiaomi_unknown_artist)
                 else context.getString(R.string.widget_xiaomi_empty),
             )
+            // 背景保持封面铺满 + 底部渐变（沿用旧版 2×2 背景）
             val cover = coverForLayout(context, width, height, artwork)
             if (cover == null) setImageViewResource(R.id.widget_artwork, R.drawable.mg_ic_album_placeholder)
             else setImageViewBitmap(R.id.widget_artwork, cover)
+            // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
+            val thumb = compactCoverThumb(context, artwork)
+            if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
+            else setImageViewBitmap(R.id.widget_cover, thumb)
 
-            setOnClickPendingIntent(R.id.widget_track, launch)
-            setOnClickPendingIntent(R.id.widget_track_labels, launch)
+            setOnClickPendingIntent(R.id.widget_cover, launch)
+            setOnClickPendingIntent(R.id.widget_title, launch)
+            setOnClickPendingIntent(R.id.widget_artist, launch)
+            setOnClickPendingIntent(R.id.widget_open_app, launch)
             setImageViewResource(
                 R.id.widget_play_pause,
                 if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
             )
             setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
-            setBoolean(R.id.widget_play_pause, "setEnabled", state.hasTrack)
-            setInt(R.id.widget_play_pause, "setImageAlpha", if (state.hasTrack) 255 else 90)
-            setOnClickPendingIntent(
-                R.id.widget_play_pause,
-                if (state.hasTrack) MusicWidgetCore.servicePendingIntent(context, 100, "ACTION_PLAY_PAUSE") else null,
-            )
+            fun bindControl(id: Int, requestCode: Int, action: String) {
+                setBoolean(id, "setEnabled", state.hasTrack)
+                setInt(id, "setImageAlpha", if (state.hasTrack) 255 else 90)
+                setOnClickPendingIntent(
+                    id,
+                    if (state.hasTrack) MusicWidgetCore.servicePendingIntent(context, requestCode, action) else null,
+                )
+            }
+            bindControl(R.id.widget_previous, 102, "ACTION_PREVIOUS")
+            bindControl(R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE")
+            bindControl(R.id.widget_next, 101, "ACTION_NEXT")
             applyArtworkPalette(context, palette)
         }
         for (id in ids) {
@@ -275,7 +287,11 @@ internal object XiaomiWidgetRenderer {
         setArtworkColor(context, R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
         setArtworkColor(context, R.id.widget_title, "setTextColor", foreground, android.R.color.white)
         setArtworkColor(context, R.id.widget_artist, "setTextColor", foreground, R.color.widget_xiaomi_compact_fallback_artist)
-        setArtworkColor(context, R.id.widget_play_pause, "setColorFilter", foreground, android.R.color.white)
+        for (id in intArrayOf(
+            R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next, R.id.widget_open_app,
+        )) {
+            setArtworkColor(context, id, "setColorFilter", foreground, android.R.color.white)
+        }
     }
 
     private fun RemoteViews.setArtworkColor(
@@ -303,7 +319,27 @@ internal object XiaomiWidgetRenderer {
     ): Bitmap? {
         // API 31+ 宿主按 ImageView 的圆角背景 + outline 原生裁切，封面位图原样传入。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return artwork
-        // API 30 没有原生圆角裁剪，这里用 BitmapShader 自己烘圆角位图。
+        // API 30 没有原生圆角裁剪，这里用 BitmapShader 自己烘圆角位图（整卡背景，圆角 16dp）。
+        return roundedArtwork(context, width, height, 16f, artwork)
+    }
+
+    /** 2×2 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图。 */
+    private fun compactCoverThumb(context: Context, artwork: Bitmap?): Bitmap? {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return artwork
+        val resources = context.resources
+        val density = resources.displayMetrics.density
+        val sizeDp = resources.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
+        val cornerDp = resources.getDimension(R.dimen.widget_xiaomi_compact_cover_corner) / density
+        return roundedArtwork(context, sizeDp, sizeDp, cornerDp, artwork)
+    }
+
+    private fun roundedArtwork(
+        context: Context,
+        width: Float,
+        height: Float,
+        radiusDp: Float,
+        artwork: Bitmap?,
+    ): Bitmap? {
         val source = artwork ?: run {
             val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             placeholder?.takeIf { it.first == nightMode }?.second
@@ -318,7 +354,7 @@ internal object XiaomiWidgetRenderer {
         val outputScale = outputEdge / maxOf(width, height)
         val bitmapWidth = (width * outputScale).roundToInt().coerceAtLeast(1)
         val bitmapHeight = (height * outputScale).roundToInt().coerceAtLeast(1)
-        val radius = 16f * outputScale
+        val radius = radiusDp * outputScale
         val geometry = ArtworkGeometry(bitmapWidth, bitmapHeight, radius)
         preparedArtwork.get(geometry)?.let { return it }
         val scale = maxOf(bitmapWidth.toFloat() / source.width, bitmapHeight.toFloat() / source.height)

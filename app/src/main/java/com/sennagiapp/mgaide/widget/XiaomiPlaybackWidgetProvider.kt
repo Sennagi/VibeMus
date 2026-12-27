@@ -26,11 +26,14 @@ import com.sennagiapp.mgaide.R
 import kotlin.math.roundToInt
 
 /**
- * 小米桌面专属小组件（迁移自 Melox `PlaybackWidgetProvider.kt` 的 XIAOMI_WIDE / XIAOMI_COMPACT）。
+ * 小米桌面专属小组件（2×2 / 4×2）。
  *
  * 与原有安卓小组件（[MusicPlayerWidgetProvider] / [MusicPlayerPadWidgetProvider]）分开：
  * - manifest 标 `miuiWidget=true` / `miuiAutoScale=false`，系统/小米桌面把它当小米小部件；
- * - 封面主色动态上色：2×2 封面铺满 + 底部渐变遮罩，4×2 左侧封面 + 右侧歌名与三键；
+ * - 4×2 直接复用原有安卓 4×2 小组件的布局（[MusicWidgetCore.layoutId]）、位图背景合成
+ *   （模糊封面 / 取色流光 / 彩色流光）与深浅色板，支持同一套背景设计修改能力，
+ *   不套字号缩放与适应布局留白；
+ * - 2×2 封面铺满 + 底部渐变遮罩，按封面主色动态上色；
  * - 数据源复用现有 [MusicWidgetCore] 的落盘状态与封面缓存，控制按钮复用
  *   [MusicWidgetCore.servicePendingIntent] 发往 PlaybackService 的既有动作。
  */
@@ -79,9 +82,10 @@ internal enum class XiaomiWidgetVariant(
     val layout: Int,
     val minWidthDp: Float,
     val minHeightDp: Float,
+    val compact: Boolean,
 ) {
-    COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_compact, 110f, 110f),
-    WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_wide, 300f, 110f),
+    COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_compact, 110f, 110f, true),
+    WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.widget_music_player, 300f, 110f, false),
 }
 
 private const val ACTION_MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
@@ -145,8 +149,11 @@ internal object XiaomiWidgetRenderer {
         artwork: Bitmap?,
     ) {
         if (ids.isEmpty()) return
+        if (!variant.compact) {
+            renderWide(context, manager, ids, state, artwork)
+            return
+        }
         val launch = MusicWidgetCore.openAppPendingIntent(context)
-        val compact = variant.layout == R.layout.widget_xiaomi_player_compact
         val accent = colorForArtwork(artwork)
         val palette = if (accent != null) {
             containerColors ?: (xiaomiWidgetContainerColors(accent, dark = false) to
@@ -165,31 +172,24 @@ internal object XiaomiWidgetRenderer {
                     ?: context.getString(R.string.widget_xiaomi_unknown_artist)
                 else context.getString(R.string.widget_xiaomi_empty),
             )
-            val cover = coverForLayout(context, compact, width, height, artwork)
+            val cover = coverForLayout(context, width, height, artwork)
             if (cover == null) setImageViewResource(R.id.widget_artwork, R.drawable.mg_ic_album_placeholder)
             else setImageViewBitmap(R.id.widget_artwork, cover)
 
             setOnClickPendingIntent(R.id.widget_track, launch)
-            setOnClickPendingIntent(if (compact) R.id.widget_track_labels else R.id.widget_artwork, launch)
+            setOnClickPendingIntent(R.id.widget_track_labels, launch)
             setImageViewResource(
                 R.id.widget_play_pause,
                 if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
             )
             setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
-            fun bindControl(id: Int, requestCode: Int, action: String) {
-                setBoolean(id, "setEnabled", state.hasTrack)
-                setInt(id, "setImageAlpha", if (state.hasTrack) 255 else 90)
-                setOnClickPendingIntent(
-                    id,
-                    if (state.hasTrack) MusicWidgetCore.servicePendingIntent(context, requestCode, action) else null,
-                )
-            }
-            bindControl(R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE")
-            if (!compact) {
-                bindControl(R.id.widget_previous, 102, "ACTION_PREVIOUS")
-                bindControl(R.id.widget_next, 101, "ACTION_NEXT")
-            }
-            applyArtworkPalette(context, compact, palette)
+            setBoolean(R.id.widget_play_pause, "setEnabled", state.hasTrack)
+            setInt(R.id.widget_play_pause, "setImageAlpha", if (state.hasTrack) 255 else 90)
+            setOnClickPendingIntent(
+                R.id.widget_play_pause,
+                if (state.hasTrack) MusicWidgetCore.servicePendingIntent(context, 100, "ACTION_PLAY_PAUSE") else null,
+            )
+            applyArtworkPalette(context, palette)
         }
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
@@ -219,6 +219,43 @@ internal object XiaomiWidgetRenderer {
         }
     }
 
+    /**
+     * 4×2：直接复用原有安卓 4×2 小组件的版式与背景设计（[MusicWidgetCore.renderForId]）：
+     * 背景位图走同一套模糊封面 / 取色流光 / 彩色流光合成与深浅色板，仅不套字号缩放与适应布局留白。
+     */
+    private fun renderWide(
+        context: Context,
+        manager: AppWidgetManager,
+        ids: IntArray,
+        state: XiaomiWidgetState,
+        artwork: Bitmap?,
+    ) {
+        val fallback = WidgetSize(
+            XiaomiWidgetVariant.WIDE.minWidthDp.roundToInt(),
+            XiaomiWidgetVariant.WIDE.minHeightDp.roundToInt(),
+        )
+        for (id in ids) {
+            try {
+                manager.updateAppWidget(
+                    id,
+                    MusicWidgetCore.renderForId(
+                        context = context,
+                        manager = manager,
+                        appWidgetId = id,
+                        title = state.title,
+                        isPlaying = state.playing,
+                        cover = artwork,
+                        applyTextScale = false,
+                        applyLayoutPadding = false,
+                        fallback = fallback,
+                    ),
+                )
+            } catch (exception: RuntimeException) {
+                Log.w(TAG, "Could not deliver Xiaomi playback widget", exception)
+            }
+        }
+    }
+
     private fun colorForArtwork(artwork: Bitmap?): Color? {
         if (colorSource !== artwork) {
             colorSource = artwork
@@ -230,26 +267,15 @@ internal object XiaomiWidgetRenderer {
 
     private fun RemoteViews.applyArtworkPalette(
         context: Context,
-        compact: Boolean,
         palette: Pair<XiaomiWidgetContainerColors, XiaomiWidgetContainerColors>?,
     ) {
         val background = palette?.let { it.first.background.toArgb() to it.second.background.toArgb() }
         val foreground = palette?.let { it.first.foreground.toArgb() to it.second.foreground.toArgb() }
-        if (compact) {
-            // SRC_ATOP recolors the existing gradient while preserving its alpha and shape.
-            setArtworkColor(context, R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
-            setArtworkColor(context, R.id.widget_title, "setTextColor", foreground, android.R.color.white)
-            setArtworkColor(context, R.id.widget_artist, "setTextColor", foreground, R.color.widget_xiaomi_compact_fallback_artist)
-            setArtworkColor(context, R.id.widget_play_pause, "setColorFilter", foreground, android.R.color.white)
-        } else {
-            // Color a child so the original rounded root still supplies the clipping outline.
-            setArtworkColor(context, R.id.widget_dynamic_background, "setBackgroundColor", background, android.R.color.transparent)
-            setArtworkColor(context, R.id.widget_title, "setTextColor", foreground, R.color.widget_xiaomi_content)
-            setArtworkColor(context, R.id.widget_artist, "setTextColor", foreground, R.color.widget_xiaomi_secondary)
-            for (id in intArrayOf(R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next)) {
-                setArtworkColor(context, id, "setColorFilter", foreground, R.color.widget_xiaomi_content)
-            }
-        }
+        // SRC_ATOP recolors the existing gradient while preserving its alpha and shape.
+        setArtworkColor(context, R.id.widget_artwork_fade, "setColorFilter", background, android.R.color.black)
+        setArtworkColor(context, R.id.widget_title, "setTextColor", foreground, android.R.color.white)
+        setArtworkColor(context, R.id.widget_artist, "setTextColor", foreground, R.color.widget_xiaomi_compact_fallback_artist)
+        setArtworkColor(context, R.id.widget_play_pause, "setColorFilter", foreground, android.R.color.white)
     }
 
     private fun RemoteViews.setArtworkColor(
@@ -271,14 +297,13 @@ internal object XiaomiWidgetRenderer {
 
     private fun coverForLayout(
         context: Context,
-        compact: Boolean,
         width: Float,
         height: Float,
         artwork: Bitmap?,
     ): Bitmap? {
-        val nativeClip = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-        if (nativeClip && (compact || artwork == null || artwork.width == artwork.height)) return artwork
-        // Legacy hosts need rounded pixels. The wide layout also needs a square intrinsic aspect ratio.
+        // API 31+ 宿主按 ImageView 的圆角背景 + outline 原生裁切，封面位图原样传入。
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return artwork
+        // API 30 没有原生圆角裁剪，这里用 BitmapShader 自己烘圆角位图。
         val source = artwork ?: run {
             val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             placeholder?.takeIf { it.first == nightMode }?.second
@@ -289,22 +314,11 @@ internal object XiaomiWidgetRenderer {
             preparedArtworkSource = source
             preparedArtwork.evictAll()
         }
-        val resources = context.resources
-        val density = resources.displayMetrics.density
-        val coverHeight = if (compact) height else {
-            val marginDp = resources.getDimension(R.dimen.widget_xiaomi_wide_artwork_margin) / density
-            (height - 2f * marginDp).coerceAtLeast(1f)
-        }
-        val coverWidth = if (compact) width else coverHeight
         val outputEdge = minOf(XIAOMI_WIDGET_ARTWORK_SAMPLE_PX, maxOf(source.width, source.height))
-        val outputScale = outputEdge / maxOf(coverWidth, coverHeight)
-        val bitmapWidth = (coverWidth * outputScale).roundToInt().coerceAtLeast(1)
-        val bitmapHeight = (coverHeight * outputScale).roundToInt().coerceAtLeast(1)
-        val radius = when {
-            nativeClip -> 0f
-            compact -> 16f * outputScale
-            else -> resources.getDimension(R.dimen.widget_xiaomi_wide_artwork_corner_radius) / density * outputScale
-        }
+        val outputScale = outputEdge / maxOf(width, height)
+        val bitmapWidth = (width * outputScale).roundToInt().coerceAtLeast(1)
+        val bitmapHeight = (height * outputScale).roundToInt().coerceAtLeast(1)
+        val radius = 16f * outputScale
         val geometry = ArtworkGeometry(bitmapWidth, bitmapHeight, radius)
         preparedArtwork.get(geometry)?.let { return it }
         val scale = maxOf(bitmapWidth.toFloat() / source.width, bitmapHeight.toFloat() / source.height)

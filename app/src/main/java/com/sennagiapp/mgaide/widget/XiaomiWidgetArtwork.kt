@@ -9,13 +9,13 @@ import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.colorsFromSeed
 
 /**
- * 小米小组件的取色工具（迁移自 Melox `ArtworkColor.kt` / `ArtworkPalette.kt`）。
+ * 小米小组件 2×2 的取色工具。
  *
- * 两个小组件都按封面主色动态上色：主色当种子，用 Miuix 的 `colorsFromSeed` 推出浅/深
+ * 2×2 按封面主色动态上色：主色当种子，用 Miuix 的 `colorsFromSeed` 推出浅/深
  * 两套 primaryContainer / onPrimaryContainer，RemoteViews 里再按当前明暗挑对应一套。
  */
 
-/** 封面采样边长（与 Melox 同口径）。 */
+/** 封面采样边长。 */
 internal const val XIAOMI_WIDGET_ARTWORK_SAMPLE_PX = 512
 
 internal data class XiaomiWidgetContainerColors(val background: Color, val foreground: Color)

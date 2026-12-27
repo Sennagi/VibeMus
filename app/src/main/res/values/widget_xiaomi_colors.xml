@@ -1,9 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 小米小组件（迁移自 Melox）默认色板：无封面取色时兜底 -->
-    <color name="widget_xiaomi_placeholder_background">#FFFFFFFF</color>
+    <!-- 小米小组件 2×2 默认色板：无封面取色时兜底 -->
     <color name="widget_xiaomi_surface">#FFF5F7F9</color>
-    <color name="widget_xiaomi_content">#FF191919</color>
     <color name="widget_xiaomi_secondary">#FF5C5C5C</color>
     <color name="widget_xiaomi_compact_fallback_artist">#ADFFFFFF</color>
 </resources>

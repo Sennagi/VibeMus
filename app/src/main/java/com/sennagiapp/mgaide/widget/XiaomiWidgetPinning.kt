@@ -15,9 +15,9 @@ import android.widget.Toast
 import com.sennagiapp.mgaide.R
 
 /**
- * 小米小组件添加能力（迁移自 Melox `PlaybackWidgetPinning.kt`）。
+ * 小米小组件添加能力。
  *
- * 小米桌面没有公开的「一键添加小部件」API，Melox 的做法是向
+ * 小米桌面没有公开的「一键添加小部件」API，这里直接向
  * `com.miui.home/.launcher.InstallWidgetReceiver` 发 `com.miui.home.launcher.action.INSTALL_WIDGET`
  * 广播（带目标 provider 的 ComponentName、UID、包名类名）。发送前要确认：
  * 1. 桌面确实有导出的 InstallWidgetReceiver（`<queries>` 已声明 com.miui.home）；
@@ -85,7 +85,7 @@ internal fun requestXiaomiWidget(context: Context, compact: Boolean): XiaomiWidg
                 }
             }
         } else {
-            // 非小米桌面：回落系统标准的一键添加（钉原有安卓小组件，与 Melox 回落口径一致）。
+            // 非小米桌面：回落系统标准的一键添加（钉原有安卓小组件）。
             if (requestNativeWidgetPin(context, compact)) XiaomiWidgetPinResult.REQUESTED
             else XiaomiWidgetPinResult.UNAVAILABLE
         }

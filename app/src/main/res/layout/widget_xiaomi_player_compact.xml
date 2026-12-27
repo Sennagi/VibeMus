@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 小米小组件 2×2（迁移自 Melox playback_widget_compact.xml）：封面铺满 + 底部渐变遮罩 + 歌名与播放/暂停 -->
+<!-- 小米小组件 2×2：封面铺满 + 底部渐变遮罩 + 歌名与播放/暂停 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"

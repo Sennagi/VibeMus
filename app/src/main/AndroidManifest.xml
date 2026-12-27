@@ -24,7 +24,7 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
 
-    <!-- 小米小组件一键添加（迁移自 Melox）：向小米桌面 InstallWidgetReceiver 发安装广播 -->
+    <!-- 小米小组件一键添加：向小米桌面 InstallWidgetReceiver 发安装广播 -->
     <uses-permission android:name="com.miui.home.launcher.permission.INSTALL_WIDGET" />
 
     <!-- Android 11+ 包可见性：查询 com.miui.home 的 InstallWidgetReceiver -->
@@ -45,7 +45,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.MGAide">
-        <!-- 小米桌面小部件版本标记（迁移自 Melox） -->
+        <!-- 小米桌面小部件版本标记 -->
         <meta-data android:name="miuiWidgetVersion" android:value="1" />
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -121,7 +121,7 @@
                 android:resource="@xml/music_widget_info_pad" />
         </receiver>
 
-        <!-- 小米桌面专属小组件（2×2）：迁移自 Melox，miuiWidget 标记让小米桌面按小米小部件处理 -->
+        <!-- 小米桌面专属小组件（2×2）：miuiWidget 标记让小米桌面按小米小部件处理 -->
         <receiver
             android:name=".widget.XiaomiCompactPlaybackWidgetProvider"
             android:exported="false"

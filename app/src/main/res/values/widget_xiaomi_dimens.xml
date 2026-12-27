@@ -1,6 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_xiaomi_corner_radius">16dp</dimen>
-    <dimen name="widget_xiaomi_wide_artwork_margin">12dp</dimen>
-    <dimen name="widget_xiaomi_wide_artwork_corner_radius">10dp</dimen>
 </resources>

@@ -94,7 +94,7 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
 }
 
 /**
- * 设置 → 小组件 → 小米小组件（迁移自 Melox `WidgetSettingsScreen.kt`）。
+ * 设置 → 小组件 → 小米小组件。
  *
  * 小米桌面专属的 2×2 / 4×2 播放控件，走小米安装广播一键添加；权限不足时先跳
  * MIUI 权限编辑页（或应用详情页），回来后自动重试一次。

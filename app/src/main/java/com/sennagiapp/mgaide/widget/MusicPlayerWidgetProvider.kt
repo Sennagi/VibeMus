@@ -175,25 +175,16 @@ internal object MusicWidgetCore {
         }
     }
 
-    /**
-     * 按启动器回报的候选尺寸逐个渲染，交给桌面按实际大小挑。
-     *
-     * 小米桌面 4×2 小组件也走这里：同一份布局、同一套背景合成（模糊封面 / 取色流光 /
-     * 彩色流光）与深浅色板，只是 [applyTextScale] / [applyLayoutPadding] 关掉，
-     * 不套字号缩放与适应布局留白。
-     */
+    /** 按启动器回报的候选尺寸逐个渲染，交给桌面按实际大小挑。 */
     fun renderForId(
         context: Context,
         manager: AppWidgetManager,
         appWidgetId: Int,
         title: String?,
         isPlaying: Boolean,
-        cover: Bitmap?,
-        applyTextScale: Boolean = true,
-        applyLayoutPadding: Boolean = true,
-        fallback: WidgetSize = defaultSize(),
+        cover: Bitmap?
     ): RemoteViews {
-        val sizes = widgetRenderSizes(manager, appWidgetId, fallback)
+        val sizes = widgetRenderSizes(manager, appWidgetId, defaultSize())
         val style = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER)
         val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, cover)
         val palette = widgetPalette(dark)
@@ -203,11 +194,7 @@ internal object MusicWidgetCore {
         val coverArt = safeCover?.let { squareCoverBitmap(it, targetCoverPx(context)) }
         return widgetResponsiveViews(
             sizes.map { size ->
-                size to renderPlayerAt(
-                    context, size, style, palette, title, isPlaying, safeCover, coverArt,
-                    applyTextScale = applyTextScale,
-                    applyLayoutPadding = applyLayoutPadding,
-                )
+                size to renderPlayerAt(context, size, style, palette, title, isPlaying, safeCover, coverArt)
             }
         )
     }
@@ -221,8 +208,6 @@ internal object MusicWidgetCore {
         isPlaying: Boolean,
         cover: Bitmap?,
         coverArt: Bitmap?,
-        applyTextScale: Boolean = true,
-        applyLayoutPadding: Boolean = true,
     ): RemoteViews {
         val wDp = size.widthDp
         val hDp = size.heightDp
@@ -231,11 +216,9 @@ internal object MusicWidgetCore {
         val density = context.resources.displayMetrics.density
         // 适应布局补偿是「整卡外边距」（与 Nexio 课程表同口径）：加在最外层容器，
         // 背景和卡片一起内缩；卡片内部留白始终固定，不再按档位挤内容。
-        val (padTopDp, padBottomDp) = if (applyLayoutPadding) {
-            WidgetStyleStore.verticalPaddingDp(WidgetStyleStore.loadLayoutMode(context))
-        } else {
-            0f to 0f
-        }
+        val (padTopDp, padBottomDp) = WidgetStyleStore.verticalPaddingDp(
+            WidgetStyleStore.loadLayoutMode(context),
+        )
 
         views.setImageViewBitmap(
             R.id.widget_background,
@@ -275,13 +258,12 @@ internal object MusicWidgetCore {
         )
         views.setTextColor(R.id.widget_title, palette.title)
         views.setTextColor(R.id.widget_state_label, palette.state)
-        // DIP 单位 = 不吃系统字体缩放；字号随自定义倍率联动（小米 4×2 关闭倍率，固定基准字号）
-        val textScale = if (applyTextScale) style.textScale else 1f
+        // DIP 单位 = 不吃系统字体缩放；字号随自定义倍率联动
         views.setTextViewTextSize(
-            R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f * textScale,
+            R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f * style.textScale,
         )
         views.setTextViewTextSize(
-            R.id.widget_state_label, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale,
+            R.id.widget_state_label, TypedValue.COMPLEX_UNIT_DIP, 12f * style.textScale,
         )
         views.setImageViewResource(
             R.id.widget_play_pause,

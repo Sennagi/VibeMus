@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 小米小组件 4×2 的按钮行：RemoteViews 里用系统 ImageButton，必须读 android:tint -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UseAppTint"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:gravity="center_vertical"
+    android:orientation="horizontal">
+
+    <ImageButton
+        android:id="@+id/widget_previous"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@null"
+        android:contentDescription="@string/widget_prev_desc"
+        android:enabled="false"
+        android:scaleType="centerInside"
+        android:src="@drawable/mg_ic_widget_skip_previous"
+        android:tint="@color/widget_xiaomi_content" />
+
+    <ImageButton
+        android:id="@+id/widget_play_pause"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@null"
+        android:contentDescription="@string/widget_play_pause_desc"
+        android:enabled="false"
+        android:scaleType="centerInside"
+        android:src="@drawable/mg_ic_widget_play"
+        android:tint="@color/widget_xiaomi_content" />
+
+    <ImageButton
+        android:id="@+id/widget_next"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="@null"
+        android:contentDescription="@string/widget_next_desc"
+        android:enabled="false"
+        android:scaleType="centerInside"
+        android:src="@drawable/mg_ic_widget_skip_next"
+        android:tint="@color/widget_xiaomi_content" />
+</LinearLayout>

@@ -77,9 +77,6 @@ private val WidgetPreviewMaxWidth = 340.dp
 /** 4×2 组件预览统一宽高比 */
 private const val WidgetPreviewRatio4x2 = 2.15f
 
-/** 小米 4×2 组件预览宽高比（minWidth 300dp × minHeight 110dp） */
-private const val XiaomiWidgetPreviewRatio4x2 = 300f / 110f
-
 /** 翻转卡模糊出血：RenderEffect 会裁到图层边界 */
 private val WidgetPreviewBlurBleed = 8.dp
 
@@ -419,8 +416,9 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
 /**
  * 设置 → 小组件 → 小米小组件。
  *
- * 上方是小米 4×2 小组件实拍预览，中间是外观设置卡（深浅模式 / 背景模式，不含字号与
- * 适应布局），下方是小米桌面专属 2×2 / 4×2 的一键添加行；权限不足时先跳 MIUI
+ * 上方是小米 4×2 小组件实拍预览（与安卓 4×2 同一套版式，复用 [WidgetPreview]），
+ * 中间是外观设置卡（深浅模式 / 背景模式，不含字号与适应布局），下方是小米桌面专属
+ * 2×2 / 4×2 的一键添加行；权限不足时先跳 MIUI
  * 权限编辑页（或应用详情页），回来后自动重试一次。
  */
 @Composable
@@ -505,7 +503,6 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     }
 
     val title = remember(appearanceRevision) { MusicWidgetCore.stateTitle(context) }
-    val artist = remember(appearanceRevision) { MusicWidgetCore.stateArtist(context) }
     val cover by produceState<ImageBitmap?>(null, appearanceRevision) {
         value = withContext(Dispatchers.IO) {
             MusicWidgetCore.cachedCover(context)?.asImageBitmap()
@@ -544,21 +541,24 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 } else {
                     WidgetPreviewMaxWidth
                 }
-                val previewHeight = previewWidth / XiaomiWidgetPreviewRatio4x2
+                val previewHeight = previewWidth / WidgetPreviewRatio4x2
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    XiaomiWideWidgetPreview(
+                    // 小米 4×2 与安卓 4×2 共用同一套版式与背景合成，预览直接复用 WidgetPreview；
+                    // 小米 4×2 固定基准字号、不套适应布局留白，所以 textScale 固定 1f、layoutMode 固定 0。
+                    WidgetPreview(
                         widgetKey = WidgetStyleStore.KEY_PLAYER,
-                        style = baseStyle,
+                        style = baseStyle.copy(textScale = 1f, layoutMode = 0),
                         dark = pageDark,
                         title = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名"),
-                        artist = artist ?: tr("艺术家", ja = "アーティスト", en = "Artist", hk = "藝術家"),
                         isPlaying = true,
                         cover = cover,
+                        layoutMode = 0,
+                        compact = false,
                         modifier = Modifier.size(previewWidth, previewHeight),
                     )
                 }
@@ -618,10 +618,10 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = tr("播放控件（4×2）", ja = "再生コントロール（4×2）", en = "Player (4×2)", hk = "播放控件（4×2）"),
                         summary = tr(
-                            "左侧封面，右侧歌名与上一首 / 播放 / 下一首",
-                            ja = "左にジャケット、右に曲名と前へ／再生／次へ",
-                            en = "Artwork on the left, title with previous / play / next on the right",
-                            hk = "左側封面，右側歌名與上一首 / 播放 / 下一首",
+                            "沿用 4×2 版式，支持深浅模式与背景模式",
+                            ja = "4×2 レイアウト、ダーク／ライトと背景モードに対応",
+                            en = "Same 4×2 layout, with color mode and background options",
+                            hk = "沿用 4×2 版式，支援深淺模式與背景模式",
                         ),
                         onClick = { addWidget(compact = false) },
                     )

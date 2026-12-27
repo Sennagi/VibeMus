@@ -182,8 +182,8 @@ internal object XiaomiWidgetRenderer {
                 else context.getString(R.string.widget_xiaomi_empty),
             )
             // DIP 单位 = 不吃系统字体缩放；小米 2×2 固定基准字号（与 4×2 同口径）
-            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f)
-            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 13f)
+            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 16f)
+            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 11f)
             // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
             val thumb = compactCoverThumb(context, artwork)
             if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)

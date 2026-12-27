@@ -110,11 +110,11 @@ MusicPlaybackController.updateWidget()
 | 文件 | 作用 |
 | --- | --- |
 | `res/layout/widget_music_player.xml` | 4×2 通用版式（原有安卓 4×2 与小米 4×2 共用）：`widget_background` 位图背景 + 左侧 `widget_cover` + 右侧 `widget_state_label` / `widget_title` + 底部 `widget_prev / widget_play_pause / widget_next` |
-| `res/layout/widget_xiaomi_player_compact.xml` | 2×2：背景 `widget_background`（`composeWidgetBackground` 位图，fitXY + 圆角 outline，与 4×2 同款）；内容为左上 `widget_cover`（48dp 圆角小封面，底 `@drawable/widget_xiaomi_compact_cover_background`）+ 右上 `widget_open_app`（28dp 图标）+ `widget_title`（18sp 粗体）+ `widget_artist`（13sp）+ 底部 `widget_previous / widget_play_pause / widget_next` 三等分按钮（36dp 高） |
+| `res/layout/widget_xiaomi_player_compact.xml` | 2×2：背景 `widget_background`（`composeWidgetBackground` 位图，fitXY + 圆角 outline，与 4×2 同款）；内容（内边距 12dp）为左上 `widget_cover`（42dp 圆角小封面，底 `@drawable/widget_xiaomi_compact_cover_background`）+ 右上 `widget_open_app`（26dp 图标）+ 弹性留白 + `widget_title`（16sp 粗体）+ `widget_artist`（11sp）+ 底部 `widget_previous / widget_play_pause / widget_next` 三等分按钮（30dp 高） |
 | `res/drawable/widget_xiaomi_compact_cover_background.xml` | 2×2 左上小封面圆角底（`widget_xiaomi_compact_cover_corner` 10dp + 细描边） |
 | `res/drawable/mg_ic_widget_cast.xml` | 2×2 右上「打开应用」图标（投屏样式，点击打开 VibeMus） |
 | `res/drawable/widget_xiaomi_background.xml` | 2×2 初始占位圆角底：`@dimen/widget_xiaomi_corner_radius` + `@color/widget_xiaomi_surface`（位图渲染前占位；渲染后由 `applyWidgetBackgroundOutline` 换成圆角 outline） |
-| `res/values/widget_xiaomi_dimens.xml` | 2×2 占位卡片圆角 16dp；小封面 48dp、圆角 10dp |
+| `res/values/widget_xiaomi_dimens.xml` | 2×2 占位卡片圆角 16dp；小封面 42dp、圆角 9dp |
 | `res/values-v31/widget_xiaomi_dimens.xml` | API 31+ 占位圆角改用系统 `@android:dimen/system_app_widget_background_radius` |
 | `res/values/widget_xiaomi_colors.xml` + `values-night/...` | 2×2 占位底与小封面底色 `widget_xiaomi_surface`（日：`#FFF5F7F9`；夜：`#FF121417`） |
 
@@ -328,6 +328,12 @@ flowchart TD
 - 2×2 移除旧的「封面铺满 + 底部渐变遮罩 + 封面主色上色」背景（删除 `XiaomiWidgetArtwork.kt`、`widget_xiaomi_artwork_fade.xml` 与无引用色值），布局新增 `widget_background`，渲染改调 `composeWidgetBackground(KEY_PLAYER)` + `resolveDark` + `widgetPalette` + `applyWidgetBackgroundOutline(compact = true)`。
 - `./gradlew assembleRelease` 编译通过（版本号未改，仍为 `versionCode 10000 / versionName 1.0.0`）。
 - 真机（M610BB 无线调试）本轮验证时未在线（`adb connect` 超时），尚未装机截图确认；待设备在线后覆盖安装，切换设置页深浅模式 / 背景模式确认 2×2 背景与 4×2 同步变化。
+
+### 2×2 按钮被裁切修复（本轮）
+
+- 原因：2×2 在桌面实际渲染高度约 145–152dp，而旧布局固定内容高度（上下 14dp 内边距 + 48dp 封面 + 18sp 标题 + 13sp 艺术家 + 36dp 按钮行 + 间距）约 157dp，弹性留白被压成 0 后仍溢出，底部按钮贴到卡片下缘被圆角裁切。
+- 修复：压缩垂直尺寸 —— 内边距 14→12dp、小封面 48→42dp（圆角 10→9dp）、打开应用图标 28→26dp、标题 18→16dp、艺术家 13→11dp（上边距 3→2dp）、按钮行高 36→30dp（上边距 6→4dp）；固定内容降到约 134dp，弹性留白可正常撑开，底部留出 12dp 内边距。运行时 `setTextViewTextSize` 同步改为 16/11 DIP。
+- `assembleRelease` 通过并已覆盖安装到真机（versionCode 10000 / versionName 1.0.0）；安装后 `dumpsys appwidget` 显示两个 2×2 实例位图内存已更新（2394724），无 `XiaomiWidget` 异常日志。手机当前处于折叠状态（内屏未点亮），2×2 位于内屏桌面，未能截屏确认视觉；请在内屏查看。
 
 ### 尚未真机验证
 

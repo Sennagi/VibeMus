@@ -608,10 +608,10 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                     ArrowPreference(
                         title = tr("播放控件（2×2）", ja = "再生コントロール（2×2）", en = "Player (2×2)", hk = "播放控件（2×2）"),
                         summary = tr(
-                            "封面铺满 + 渐变遮罩，显示歌名与播放控制",
-                            ja = "ジャケット全面にグラデーション、曲名と再生コントロールを表示",
-                            en = "Full-bleed artwork with gradient scrim, title and play/pause",
-                            hk = "封面鋪滿 + 漸變遮罩，顯示歌名與播放控制",
+                            "左上小封面 + 歌名 / 艺术家 + 播放控制，背景与 4×2 同源",
+                            ja = "左上に小さなジャケット＋曲名・アーティスト＋再生コントロール、背景は 4×2 と共通",
+                            en = "Small artwork, title / artist and controls, with the same backgrounds as 4×2",
+                            hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，背景與 4×2 同源",
                         ),
                         onClick = { addWidget(compact = true) },
                     )

@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
@@ -194,8 +195,10 @@ internal fun composeWidgetBackground(
     val canvas = Canvas(out)
     val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    // 壁纸自定义已移除，三种背景模式对齐播放界面：
-    // 模糊封面 = 现有封面盒式模糊；取色流光 / 彩色流光 = 封面取 4 档邻近色烘成静态渐变。
+    // 壁纸自定义已移除，三种背景模式与播放界面三档材质一一对应：
+    // - 模糊封面 = 现有封面盒式模糊 + 可读性薄膜（播放页 BlurredArtworkBackground 自带压暗/提亮）；
+    // - 取色流光 = 播放页 FlowingBackground：取色纵向渐变底 + AGSL 色团（同公式 CPU 烘焙一帧，无额外薄膜）；
+    // - 彩色流光 = 播放页 DynamicFlowBackground：同一管线生成一帧 + 顶/底 scrim（无额外薄膜）。
     val mode = WidgetStyleStore.loadStyle(context, key).backgroundMode
     val dst = RectF(0f, 0f, wPx.toFloat(), hPx.toFloat())
     when (mode) {
@@ -212,16 +215,21 @@ internal fun composeWidgetBackground(
             canvas.drawBitmap(filled, src, dst, paint)
             if (filled !== fill) filled.recycle()
             fill.recycle()
+            // 可读性薄膜（只属于模糊封面这一档）
+            canvas.drawColor(if (dark) 0x40000000 else 0x1FFFFFFF)
         }
         WidgetStyleStore.BackgroundMode.TONE_FLOW -> {
-            // 底色先铺（播放页 shader 的色团边缘会透出底色），再叠静态流光帧。
-            drawFlowBase(canvas, cover, wPx, hPx, dark, dst)
+            // 与播放页 FlowingBackground 同口径：先铺 4 档取色纵向渐变底（深色档往白里混 12%），
+            // 再叠 AGSL 同公式烘焙的静态色团帧（含 alpha 覆盖度，透出底色）。
             val tones = widgetBackgroundTones(cover, dark)
+            val isTablet = context.resources.configuration.screenWidthDp >= 600
+            drawToneFlowBase(canvas, tones, dark, wPx, hPx)
             val frame = generateToneFlowStaticFrame(
                 albumColors = tones.map { androidx.compose.ui.graphics.Color(it) },
                 dark = dark,
                 widthPx = wPx,
                 heightPx = hPx,
+                isTablet = isTablet,
             )
             canvas.drawBitmap(frame, 0f, 0f, paint)
             frame.recycle()
@@ -243,14 +251,12 @@ internal fun composeWidgetBackground(
                 if (frame !== usable) frame.recycle()
                 if (usable !== cover) usable.recycle()
             } else {
-                val fill = blurredCoverOrSolid(null, dark)
-                canvas.drawColor(if (dark) 0xFF242426.toInt() else 0xFFF2F2F4.toInt())
-                fill.recycle()
+                canvas.drawColor(if (dark) 0xFF242424.toInt() else 0xFFF2F2F2.toInt())
             }
+            // 与播放页 DynamicFlowBackground 末尾的 scrim 同口径：顶 18% → 中 0 → 底 30%
+            drawDynamicFlowScrim(canvas, dark, wPx, hPx)
         }
     }
-    // 统一压一层可读性薄膜（与播放页背景同一口径）
-    canvas.drawColor(if (dark) 0x40000000 else 0x1FFFFFFF)
 
     // 圆角不烘进位图：位图用 fitXY 铺满 ImageView，实际显示尺寸约为 OPTION_MIN_* 的
     // 1.4 倍，烘进位图的圆角会被同步放大。改由宿主 setClipToOutline 按真实尺寸裁
@@ -292,34 +298,56 @@ internal fun widgetBackgroundTones(cover: Bitmap?, dark: Boolean): IntArray {
         else -> cover
     }
     return usable?.let { runCatching { AlbumTones.tonesFor(it, dark) }.getOrNull() }
+        // 无封面兜底与播放页 FlowingBackground 的 FallbackFlowColors / FallbackFlowColorsDark 同色
         ?: if (dark) {
-            intArrayOf(0xFF6E6E76.toInt(), 0xFF52525A.toInt(), 0xFF3A3A42.toInt(), 0xFF26262C.toInt())
+            intArrayOf(0xFF8C4A6B.toInt(), 0xFF6B54A0.toInt(), 0xFF4E7CA6.toInt(), 0xFFA6714E.toInt())
         } else {
-            intArrayOf(0xFFE6E6EC.toInt(), 0xFFD2D2DA.toInt(), 0xFFB6B6C0.toInt(), 0xFF9A9AA6.toInt())
+            intArrayOf(0xFFC98BA6.toInt(), 0xFF9E8AC9.toInt(), 0xFF8FB8D9.toInt(), 0xFFD9A08C.toInt())
         }
 }
 
-/** 流光底色：封面缩略盒式模糊铺满（无封面给中性纯色），对应播放页 shader 色团下透出的底。 */
-private fun drawFlowBase(
+/** 取色流光底色：与播放页 FlowingBackground 相同的 4 档取色纵向渐变（深色档往白里混 12%）。 */
+private fun drawToneFlowBase(
     canvas: Canvas,
-    cover: Bitmap?,
+    tones: IntArray,
+    dark: Boolean,
     wPx: Int,
     hPx: Int,
-    dark: Boolean,
-    dst: RectF,
 ) {
-    val fill = blurredCoverOrSolid(cover, dark)
-    val scale = max(wPx.toFloat() / fill.width, hPx.toFloat() / fill.height)
-    val fillW = (fill.width * scale).toInt().coerceAtLeast(wPx)
-    val fillH = (fill.height * scale).toInt().coerceAtLeast(hPx)
-    val filled = Bitmap.createScaledBitmap(fill, fillW, fillH, true)
-    val src = android.graphics.Rect(
-        (fillW - wPx) / 2, (fillH - hPx) / 2,
-        (fillW - wPx) / 2 + wPx, (fillH - hPx) / 2 + hPx
+    val baseColors = if (dark) IntArray(tones.size) { liftColorTowardWhite(tones[it], 0.12f) } else tones
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, hPx.toFloat(),
+            baseColors, null, Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, wPx.toFloat(), hPx.toFloat(), paint)
+}
+
+private fun liftColorTowardWhite(argb: Int, amount: Float): Int {
+    fun lift(channel: Int) = (channel + (255 - channel) * amount).roundToInt().coerceIn(0, 255)
+    return Color.argb(
+        Color.alpha(argb),
+        lift(Color.red(argb)),
+        lift(Color.green(argb)),
+        lift(Color.blue(argb)),
     )
-    canvas.drawBitmap(filled, src, dst, Paint(Paint.ANTI_ALIAS_FLAG))
-    if (filled !== fill) filled.recycle()
-    fill.recycle()
+}
+
+/** 彩色流光 scrim：与播放页 DynamicFlowBackground 末尾的竖向渐变一致（深色黑 / 浅色白，0.18 → 0 → 0.30）。 */
+private fun drawDynamicFlowScrim(canvas: Canvas, dark: Boolean, wPx: Int, hPx: Int) {
+    val channel = if (dark) 0 else 255
+    fun scrimColor(alpha: Float) =
+        Color.argb((alpha * 255f).roundToInt().coerceIn(0, 255), channel, channel, channel)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, hPx.toFloat(),
+            intArrayOf(scrimColor(0.18f), scrimColor(0f), scrimColor(0.30f)),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, wPx.toFloat(), hPx.toFloat(), paint)
 }
 
 /**

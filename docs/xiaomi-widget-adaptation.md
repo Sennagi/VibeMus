@@ -335,6 +335,20 @@ flowchart TD
 - 修复：压缩垂直尺寸 —— 内边距 14→12dp、小封面 48→42dp（圆角 10→9dp）、打开应用图标 28→26dp、标题 18→16dp、艺术家 13→11dp（上边距 3→2dp）、按钮行高 36→30dp（上边距 6→4dp）；固定内容降到约 134dp，弹性留白可正常撑开，底部留出 12dp 内边距。运行时 `setTextViewTextSize` 同步改为 16/11 DIP。
 - `assembleRelease` 通过并已覆盖安装到真机（versionCode 10000 / versionName 1.0.0）；安装后 `dumpsys appwidget` 显示两个 2×2 实例位图内存已更新（2394724），无 `XiaomiWidget` 异常日志。手机当前处于折叠状态（内屏未点亮），2×2 位于内屏桌面，未能截屏确认视觉；请在内屏查看。
 
+### 2×2 按钮左右对齐 + 小组件流光背景对齐播放界面（本轮）
+
+- **2×2 按钮对齐文字**：`widget_xiaomi_player_compact.xml` 按钮行改为与 4×2 同构 —— `widget_previous` 30dp 贴左、`FrameLayout(weight=1)` 内居中 `widget_play_pause` 30dp、`widget_next` 30dp 贴右，三键改 `fitCenter`（与 4×2 同口径）。图标矢量 24dp 视口内左右各有约 25% 透明留白（30dp 下可见笔画距按钮外缘约 7.7dp），按钮行左右各 `-8dp` 外扩，使上一首 / 下一首的可见边缘与歌名文字列左右边缘对齐，播放键仍居中。
+- **小组件背景与播放界面不一致的根因（不是档位做反）**：
+  1. `WidgetPreview` 在 `composeWidgetBackground` 已烘好的位图之上又叠了一层 `0x1FFFFFFF / 0x40000000` 薄膜，设置页预览被二次提亮/压暗（浅色发白、彩色流光发粉）；
+  2. `TONE_FLOW` 原实现用「模糊封面」当底 + 4 个线性径向渐变近似色团，而播放页 `FlowingBackground` 是「4 档取色纵向渐变底（深色往白混 12%）+ AGSL 高斯色团 + 覆盖度 alpha + 噪声场调制」；
+  3. `COLOR_FLOW` 原实现缺少播放页 `DynamicFlowBackground` 末尾的顶/底 scrim，并同样被末尾统一薄膜洗淡。
+- **修复**：
+  - `composeWidgetBackground`：模糊封面保留薄膜；`TONE_FLOW` 改为 `drawToneFlowBase`（`LinearGradient` 纵向取色渐变，与播放页 `Brush.verticalGradient(baseColors)` 同口径）+ `generateToneFlowStaticFrame`；`COLOR_FLOW` 在动态流光帧后叠 `drawDynamicFlowScrim`（深色黑 / 浅色白，0.18 → 0 → 0.30，与播放页 scrim 同口径）；移除三档统一末尾薄膜。`widgetBackgroundTones` 无封面兜底改用播放页 `FallbackFlowColors / FallbackFlowColorsDark` 同色。
+  - `BgEffectPainter.generateToneFlowStaticFrame` 改为按 `AM_BG_FRAG` 公式在 CPU 逐像素复刻（Perlin 域扭曲 + 4 个 `exp(-d²/r²)` 高斯色团 + 覆盖度 alpha + 噪声场饱和/亮度调制；最长边 384px 计算再双线性放大），并支持 `isTablet` 传入 `BgEffectConfig.fromPalette`。
+  - `WidgetPreview` 删除重复薄膜层（预览与桌面端现在显示同一份烘焙位图）。
+  - 小米设置页 2×2 添加行过时文案改为「左上小封面 + 歌名 / 艺术家 + 播放控制，背景与 4×2 同源」。
+- **验证**：`./gradlew assembleRelease` 通过（版本号未改，`versionCode 10000 / versionName 1.0.0`）；真机 M610BB 覆盖安装后截屏对比：浅色 / 深色的取色流光（黄绿/橄榄色调 + 柔和色团）与彩色流光（封面主色暖调渐变 + 顶底 scrim）预览均与播放界面同档观感一致；负一屏 2×2 小组件截屏确认上一首左缘 / 下一首右缘与歌名文字列对齐、播放键居中且无裁切。
+
 ### 尚未真机验证
 
 - 2×2 小米小组件的实际点击添加与桌面视觉（当时设备停在锁屏界面未点）；解锁后可按下面路径自测：

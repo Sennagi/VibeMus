@@ -67,7 +67,8 @@ internal fun WidgetPreview(
     modifier: Modifier = Modifier,
 ) {
     val palette = widgetPalette(dark)
-    val veil = if (dark) Color(0x40000000) else Color(0x1FFFFFFF)
+    // 可读性薄膜 / scrim 已由 composeWidgetBackground 按背景模式烘进位图（与桌面端同一份位图），
+    // 预览端不再叠第二层，否则浅色会被二次提亮发白、深色被二次压暗。
     // 档位补偿是「整卡外边距」（背景 + 内容一起内缩），与 Nexio 课程表同口径；
     // padding 在外、clip 在内，圆角落在内缩后的卡片边缘，与桌面端烘焙的背景位图一致。
     // 所有规格（含紧凑）都吃档位，和桌面端五种 RemoteViews 保持所见即所得。
@@ -112,8 +113,6 @@ internal fun WidgetPreview(
                 )
             }
         }
-        Box(Modifier.fillMaxSize().background(veil))
-
         val textScale = style.textScale
         if (compact) {
             // 紧凑规格在桌面端用独立最小布局，预览也必须换一套，否则所见非所得

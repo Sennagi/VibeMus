@@ -2,6 +2,9 @@ package com.sennagiapp.mgaide
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.ImageDecoderDecoder
@@ -10,6 +13,7 @@ import coil.imageLoader
 import coil.memory.MemoryCache
 import com.sennagiapp.mgaide.data.local.PrefsFiles
 import com.sennagiapp.mgaide.viewmodel.MusicViewModel
+import com.sennagiapp.mgaide.widget.MusicWidgetCore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -63,6 +67,22 @@ class MGAideApplication : Application(), ImageLoaderFactory {
                 com.sennagiapp.mgaide.service.FloatingLyricsService.start(this)
             }
         }
+
+        // 音频输出设备变化（插拔有线耳机 / 蓝牙连接或断开 / 接入 USB 音频等）时重绘小组件：
+        // 小米 2×2 右上角「妙播」按钮据此决定是否套圆底、显示哪个设备图标（见 WidgetAudioDevice.kt）。
+        // 回调里只做轻量调度，读落盘状态 + 位图渲染放到 appScope（IO）。
+        runCatching {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            audioManager?.registerAudioDeviceCallback(object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refreshWidgetsForAudioChange()
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refreshWidgetsForAudioChange()
+            }, null)
+        }
+    }
+
+    private fun refreshWidgetsForAudioChange() {
+        appScope.launch { runCatching { MusicWidgetCore.refreshAll(this@MGAideApplication) } }
     }
 
     override fun newImageLoader(): ImageLoader {

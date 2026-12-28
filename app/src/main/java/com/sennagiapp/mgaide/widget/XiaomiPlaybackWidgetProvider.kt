@@ -32,7 +32,8 @@ import kotlin.math.roundToInt
  * - 4×2 直接复用原有安卓 4×2 小组件的布局（[MusicWidgetCore.layoutId]）、位图背景合成
  *   （模糊封面 / 取色流光 / 彩色流光）与深浅色板，支持同一套背景设计修改能力，
  *   不套字号缩放与适应布局留白；
- * - 2×2 独立版式（左上小封面 + 右上打开应用 + 歌名/艺术家 + 上一首/播放/下一首），
+ * - 2×2 独立版式（左上小封面 + 右上圆形打开应用 + 歌名/艺术家 + 上一首/播放/下一首），
+ *   比例对齐小米控制中心音乐卡（13dp 内边距、40dp 封面、28dp 圆钮、28/34/28dp 控制键），
  *   背景与深浅配色同样走 [WidgetStyleStore]（与 4×2 同一套背景合成与色板）；
  * - 数据源复用现有 [MusicWidgetCore] 的落盘状态与封面缓存，控制按钮复用
  *   [MusicWidgetCore.servicePendingIntent] 发往 PlaybackService 的既有动作。
@@ -155,6 +156,10 @@ internal object XiaomiWidgetRenderer {
         // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
         val compactDark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
         val compactPalette = widgetPalette(compactDark)
+        // 右上角「妙播」按钮：只有外接音频输出设备（耳机/音箱/车机/电视/USB 等）时才套圆底并显示对应设备图标；
+        // 没设备不套圈，保留默认投屏图标。识别与图标映射见 WidgetAudioDevice.kt。
+        val audioDevice = WidgetAudioDeviceDetector.current(context)
+        val deviceIconPx = (16f * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(16)
         fun viewsForSize(width: Float, height: Float) = RemoteViews(context.packageName, variant.layout).apply {
             setImageViewBitmap(
                 R.id.widget_background,
@@ -182,8 +187,8 @@ internal object XiaomiWidgetRenderer {
                 else context.getString(R.string.widget_xiaomi_empty),
             )
             // DIP 单位 = 不吃系统字体缩放；小米 2×2 固定基准字号（与 4×2 同口径）
-            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 16f)
-            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 11f)
+            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f)
+            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f)
             // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
             val thumb = compactCoverThumb(context, artwork)
             if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
@@ -216,6 +221,24 @@ internal object XiaomiWidgetRenderer {
                 R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next, R.id.widget_open_app,
             )) {
                 setInt(id, "setColorFilter", compactPalette.iconTint)
+            }
+            // 右上角按钮：有设备 → 套圆片底（浅色 8% 墨色 / 深色 12% 白色，对应小米音乐卡 ~10% 白圆）
+            // 并显示识别到的设备图标（miuix symbol 光栅化位图）；没设备 → 不套圈，恢复默认投屏图标。
+            if (audioDevice != null) {
+                setInt(
+                    R.id.widget_open_app,
+                    "setBackgroundResource",
+                    if (compactPalette.isDark) R.drawable.widget_xiaomi_compact_circle_button_dark
+                    else R.drawable.widget_xiaomi_compact_circle_button,
+                )
+                val deviceIcon = WidgetAudioDeviceIcons.bitmap(audioDevice, deviceIconPx)
+                if (deviceIcon != null) setImageViewBitmap(R.id.widget_open_app, deviceIcon)
+                else setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
+                setInt(R.id.widget_open_app, "setImageAlpha", 230)
+            } else {
+                setInt(R.id.widget_open_app, "setBackgroundResource", 0)
+                setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
+                setInt(R.id.widget_open_app, "setImageAlpha", 255)
             }
         }
         for (id in ids) {

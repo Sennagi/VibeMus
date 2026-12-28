@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <dimen name="widget_xiaomi_corner_radius">16dp</dimen>
-    <dimen name="widget_xiaomi_compact_cover_size">42dp</dimen>
-    <dimen name="widget_xiaomi_compact_cover_corner">9dp</dimen>
+    <!-- 对齐小米控制中心音乐卡比例：封面约占卡宽 27%（146dp 卡 ≈ 40dp），圆角约封面边长 25%（≈ 10dp） -->
+    <dimen name="widget_xiaomi_compact_cover_size">40dp</dimen>
+    <dimen name="widget_xiaomi_compact_cover_corner">10dp</dimen>
 </resources>

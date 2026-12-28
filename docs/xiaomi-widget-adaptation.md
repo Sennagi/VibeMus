@@ -373,3 +373,23 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 # 渲染异常日志（标签 XiaomiWidget）
 "$ADB" logcat -s XiaomiWidget
 ```
+
+## 2×2 比例对齐小米控制中心音乐卡 + 妙播设备识别（2026-12-21）
+
+### 2×2 比例对齐（量化自小米控制中心音乐卡，148dp 卡宽）
+
+- 封面 42dp→40dp（圆角 9→10dp，≈封面边长 25%）；内边距 12→13dp；标题 16→15sp 粗体、艺术家 11→12sp（70% 透明度）；按钮 30→28dp、播放键 34dp 居中。
+- 控制按钮**不对齐文字列**（小米实测：文字距卡左≈14dp，上一首可见笔画距卡左≈19.7dp、下一首距卡右≈21.7dp，比文字列更靠内约 7dp）：去掉按钮行 `-7dp` 负边距，按钮视图直接贴 13dp 内边距，矢量透明留白让可见笔画落在距卡边≈20dp。真机实测：标题左缘距卡左 13dp、上一首可见左缘距卡左 19.7dp、下一首可见右缘距卡右 20.7dp，播放键居中。
+- 右上角「妙播」按钮默认 `background=@null`（没设备不套圈），有设备时由 Provider 套圆片底并换设备图标。
+
+### 妙播按钮设备识别（`widget/WidgetAudioDevice.kt`）
+
+- 识别数据源：
+  1. `AudioManager.getDevices(GET_DEVICES_OUTPUTS)` 取全部音频输出并过滤内置听筒/本机扬声器/电话/FM/远程混音等 → 剩空即「无设备」；
+  2. API 33+ 优先用 `getAudioDevicesForAttributes(USAGE_MEDIA + CONTENT_TYPE_MUSIC)` 取系统实际路由的媒体输出，否则按外接类型优先级（有线耳麦 > 有线耳机 > USB > 蓝牙 A2DP > BLE > SCO > HDMI > 线路输出…）挑一个；
+  3. 蓝牙类输出用 `BluetoothClass`（`getRemoteDevice(address).bluetoothClass` 的 deviceClass / majorDeviceClass，需 BLUETOOTH_CONNECT，失败 runCatching 兜底）细分；
+  4. 类别仍泛或读不到 BluetoothClass 时用 `AudioDeviceInfo.productName` 关键词兜底（buds/airpods/tws→真无线耳机、watch→手表、band→手环、glass→眼镜、car/车机→车载、soundbar→回音壁、tv→电视、speaker/音箱→音箱、headphone/耳机→耳机、mac/book/pc→电脑、game/switch/ps/xbox→游戏机）。
+- 类别 → miuix symbol 图标（`MiuixIcons.Symbol.*`）：`BluetoothHeadphones` 耳机、`Earphones` 真无线/有线耳机、`EarphonesWithMicrophone` 有线耳麦、`Speaker` 音箱、`TvSoundbar` 回音壁、`Tv` 电视、`Car` 车载、`Computer` 电脑、`PhoneIcon` 手机、`XiaomiWatchRound` 手表、`XiaomiSmartBand` 手环、`Glasses` 眼镜、`GameConsole` 游戏机、`HearingAid` 助听器、`Usb` USB 音频、`BluetoothMediaDevice` 泛蓝牙、`Audio` 其他外接音频。
+- 图标渲染：`VariableSymbolPainter` + `CanvasDrawScope.draw` 把 symbol 光栅化为白色 Bitmap（16dp×density，LruCache 缓存），RemoteViews `setImageViewBitmap` 显示，颜色仍由 `setColorFilter(palette.iconTint)` 上色。
+- 设备变化刷新：`MGAideApplication.onCreate` 注册 `AudioDeviceCallback`，插拔/连接断开时 `appScope` 调 `MusicWidgetCore.refreshAll` 重绘小组件。
+- 真机验证：手机当前连接蓝牙「Mijia Glasses Lite」（A2DP；BluetoothClass 0x240404 = AUDIO_VIDEO_WEARABLE_HEADSET，名称含 glass → Glasses），2×2 右上角显示圆底 + miuix 眼镜图标。

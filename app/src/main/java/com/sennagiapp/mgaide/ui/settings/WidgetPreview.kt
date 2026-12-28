@@ -175,10 +175,12 @@ internal fun XiaomiBarTitleWidgetPreview(
             backgroundMode = style.backgroundMode,
             modifier = Modifier.fillMaxSize(),
         )
+        // 预览高度按桌面 145×57dp 等比缩放（约 53.7dp）；上下不设固定 padding，由居中对齐均分留白，
+        // 并显式收紧行高与桌面 TextView(includeFontPadding=false) 对齐，避免字号调大时艺术家行被底边裁切。
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -189,6 +191,7 @@ internal fun XiaomiBarTitleWidgetPreview(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    lineHeight = (18f * textScale).sp,
                 )
                 Text(
                     text = artist,
@@ -196,6 +199,7 @@ internal fun XiaomiBarTitleWidgetPreview(
                     fontSize = (12f * textScale).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    lineHeight = (15f * textScale).sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }

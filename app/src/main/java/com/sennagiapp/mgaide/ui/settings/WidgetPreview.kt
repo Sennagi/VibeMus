@@ -210,7 +210,7 @@ internal fun XiaomiBarTitleWidgetPreview(
 
 /**
  * 小米小组件 2×1 封面版实拍预览：与桌面端 `widget_xiaomi_player_bar_cover.xml` 同一套版式
- * （左侧 40dp 圆角封面 + 9dp 间距 + 34dp 播放暂停图标 + 弹性空白 + 最右侧 34dp 下一首图标；
+ * （左右 8dp / 上下 8dp 内边距、左侧 40dp 圆角封面 + 15dp 间距 + 34dp 播放暂停图标 + 弹性空白 + 最右侧 34dp 下一首图标；
  * 图标不套圆底，与 2×2 播放控制行同款）。
  */
 @Composable
@@ -234,7 +234,7 @@ internal fun XiaomiBarCoverWidgetPreview(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -258,7 +258,7 @@ internal fun XiaomiBarCoverWidgetPreview(
                     )
                 }
             }
-            Spacer(Modifier.size(9.dp))
+            Spacer(Modifier.size(15.dp))
             PreviewIcon(
                 if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
                 palette.iconTint,

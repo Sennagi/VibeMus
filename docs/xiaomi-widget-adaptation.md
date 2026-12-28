@@ -435,3 +435,15 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
   - `应用`：`onApply(draftStyle)` 落盘（`saveLayoutMode` / `saveAppearanceToAll` + `MusicWidgetCore.refreshAll`）后统一退场；`取消` / 返回键 / 点压屏：丢弃草稿，退场后 `onDismiss`。
 - 真机实测（M610BB，1120×2436）：安卓原生 4×2 页预览、自定义胶囊、5 条特性、底部蓝色实色按钮显示正常；点「自定义」→ 小部件居中（中心 y ≈ 1227px ≈ 屏中 1218px）、深灰压屏、取消/应用胶囊与底部工具钮（y ≈ 2032px）；点工具钮 → 面板升起、小部件上移；面板内下拉可选（跟随 / 跟随播放界面 / 深色 / 浅色），选「浅色」浮层预览即时变浅色；点「取消」→ 面板先收、再点「取消」→ 小部件落回原位、草稿丢弃、页面预览恢复深色。小米页 2×2/4×2 横滑、指示器、自定义浮层同样正常。
 - 未照搬：Nexio 点「添加到桌面」后的引导对话框（`OverlayDialog` + 文案 + 「完成」），VibeMus 沿用原有直接触发添加流程（含小米权限跳转/返回重试）。
+
+### 小米 2×1 标题版 / 封面版小组件（2026-12-28，提交 `fc26ff7`）
+
+- 新增两个小米专属 2×1 provider（`XiaomiWidgetVariant.BAR_TITLE` / `BAR_COVER`，`minWidth 110dp / minHeight 55dp`、`targetCellWidth=2 / targetCellHeight=1`、`resizeMode=none`）：
+  - `XiaomiBarTitlePlaybackWidgetProvider` → `widget_xiaomi_player_bar_title.xml`：左侧歌名 15sp 粗体 + 艺术家 12sp（随「字号」缩放），右侧 36dp 圆形半透明播放 / 暂停钮（`bindBarCircleButton`，深浅圆片底）；点文字 / 背景打开应用。
+  - `XiaomiBarCoverPlaybackWidgetProvider` → `widget_xiaomi_player_bar_cover.xml`：左侧 40dp 圆角 10dp 专辑封面（`compactCoverThumb`），随后 34dp 播放 / 暂停与最右侧 34dp 下一首；**不套圆底**，图标与尺寸同 2×2 播放控制行（白色矢量 + `setColorFilter(palette.iconTint)`）；点封面 / 背景打开应用。
+  - 背景仍走 `applyXiaomiBackground`（`composeWidgetBackground` 位图 + 紧凑档 18dp outline），色板 `resolveDark` / `widgetPalette` 同 2×2。
+- 版式踩坑（真机实测）：小米桌面 2×1 卡片约 145×57dp。封面版最初两钮 36dp 圆片 + 12dp 间距共 152dp → 下一首被裁切；去掉圆片后总宽 138dp 可放下；「下一首」调到 34dp 并与播放键等大后内容 145dp（14+40+9+34+34+14），`marginStart` 取 9dp 抵消图标矢量内部留白（下一首左内边距更大），使播放键在封面与下一首之间视觉居中（实测两侧可见留白约 17.7 / 18.3dp）；按钮透明内边距可吸收 1~2dp 尺寸偏差。
+- 预览：`WidgetPreview.kt` 新增 `XiaomiBarTitleWidgetPreview` / `XiaomiBarCoverWidgetPreview`（封面版同样用无圆底 `PreviewIcon` 34dp ×2）；`widgetPreviewSize` 对两个 2×1 种类改为 `previewWidth * 0.43f` × `previewWidth * 0.43f / 2.54f`（约 146×57.5dp，对齐桌面实测比例，保证预览版式与桌面一致）。
+- 设置页小米页扩为 4 页：`2×2 → 4×2 → 2×1 标题版 → 2×1 封面版`，每页只显示当前样式一条介绍；`addWidget(variant: XiaomiWidgetVariant)` 与 `requestXiaomiWidget(context, variant)` 按当前页添加对应 provider（`pendingVariantName` 跨权限页保存）；设置主页摘要补「2×1」。
+- 真机验证（M610BB）：桌面两个 2×1 实例刷新后，标题版（文字 + 圆钮）与封面版（封面 + 34dp 播放暂停 + 34dp 下一首，无裁切、播放键视觉居中）显示正常；设置页 4 页预览与文案、指示器正常。
+- 边距对称化（同日后续）：用户反馈封面版左边距（14dp）比上下边距（8dp，卡片 57dp 高下实测留白约 8.6dp）大、不协调。新增 `widget_xiaomi_bar_cover_padding_h = 8dp` 专供封面版左右内边距（标题版仍用 14dp 的 `widget_xiaomi_bar_padding_h`）；封面→播放键 `marginStart` 9dp → 15dp，播放键在屏幕上的位置与上一轮完全一致（`8 + 40 + 15 = 14 + 40 + 9 = 63dp`），封面左移 6dp、下一首右移 6dp（仍贴右 8dp），内容宽 8+40+15+34+34+8 = 139dp，剩余约 6dp 由 `weight` 占位吸收；`XiaomiBarCoverWidgetPreview` 同步为 `padding(horizontal = 8.dp, vertical = 8.dp)` + `Spacer(15.dp)`。`assembleRelease` BUILD SUCCESSFUL；提交时 M610BB 无线调试离线（ARP incomplete、mDNS 无服务），未再做装机截屏验证。

@@ -4,9 +4,9 @@
      - 封面右侧紧跟播放 / 暂停按钮，最右侧为「下一首」按钮；
      - 两个按钮不套圆底，图标与尺寸同 2×2 播放控制行（播放 / 暂停与下一首均为 34dp，白色矢量 + 色板着色）；
      - 背景、色板与标题版同一套；点封面 / 背景打开应用。
-     2×1 卡片实际宽约 145dp：14 + 40 + 9 + 34 + 34 + 14 = 145dp。播放键左侧 9dp 间距用来抵消
-     图标矢量内部留白（下一首右侧图标内边距更大），让播放键在封面与下一首之间视觉居中；
-     剩余空隙由 weight 撑开，按钮透明内边距可吸收 1~2dp 的尺寸偏差。 -->
+     卡片实测约 145×57dp，封面 40dp：左右内边距取 8dp 与上下留白（≈8.6dp）对称；
+     内容宽 8 + 40 + 15 + 34 + 34 + 8 = 139dp，播放键左侧 15dp 间距抵消图标矢量内部留白
+     （下一首左内边距更大），使播放键在封面与下一首之间视觉居中；剩余空隙由 weight 撑开。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -31,9 +31,9 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="@dimen/widget_xiaomi_bar_padding_h"
+        android:paddingStart="@dimen/widget_xiaomi_bar_cover_padding_h"
         android:paddingTop="@dimen/widget_xiaomi_bar_padding_v"
-        android:paddingEnd="@dimen/widget_xiaomi_bar_padding_h"
+        android:paddingEnd="@dimen/widget_xiaomi_bar_cover_padding_h"
         android:paddingBottom="@dimen/widget_xiaomi_bar_padding_v">
 
         <ImageView
@@ -50,7 +50,7 @@
             android:id="@+id/widget_play_pause"
             android:layout_width="34dp"
             android:layout_height="34dp"
-            android:layout_marginStart="9dp"
+            android:layout_marginStart="15dp"
             android:background="@null"
             android:contentDescription="@string/widget_play_pause_desc"
             android:enabled="false"

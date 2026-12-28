@@ -393,3 +393,12 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 - 图标渲染：`VariableSymbolPainter` + `CanvasDrawScope.draw` 把 symbol 光栅化为白色 Bitmap（16dp×density，LruCache 缓存），RemoteViews `setImageViewBitmap` 显示，颜色仍由 `setColorFilter(palette.iconTint)` 上色。
 - 设备变化刷新：`MGAideApplication.onCreate` 注册 `AudioDeviceCallback`，插拔/连接断开时 `appScope` 调 `MusicWidgetCore.refreshAll` 重绘小组件。
 - 真机验证：手机当前连接蓝牙「Mijia Glasses Lite」（A2DP；BluetoothClass 0x240404 = AUDIO_VIDEO_WEARABLE_HEADSET，名称含 glass → Glasses），2×2 右上角显示圆底 + miuix 眼镜图标。
+
+### 2×2 统一内边距（2026-12-28）
+
+- 新增 `@dimen/widget_xiaomi_compact_inset = 13dp`，内容 `LinearLayout` 的 `padding` 与右上 `widget_open_app` 的 `layout_marginTop / layout_marginEnd` 共用同一个 dimen，保证四角内缩一致：
+  - 左侧封面：距卡上 = 距卡左 = 13dp（统一内边距，原本已一致）；
+  - 右上圆钮：距卡上 = 距卡右 = 13dp（原为 7dp/7dp，与封面 13dp 内缩不统一），圆钮顶边与封面顶边同线、圆钮右边与文字列右缘同线。
+- 真机实测（1120px / density 3）：
+  - 桌面实例（442×442，无缩放）：封面距左 37px、距上 38px；圆钮距右 38px、距上 38px，圆钮顶边 y 与封面顶边 y 均为 990；
+  - 负一屏实例（452×452，宿主缩放 0.95）：封面距左/距上 37px；圆钮距右/距上 37px，圆钮顶边与封面顶边同为 y=1251。

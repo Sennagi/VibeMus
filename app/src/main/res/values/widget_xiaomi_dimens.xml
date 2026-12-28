@@ -2,6 +2,9 @@
 <resources>
     <dimen name="widget_xiaomi_corner_radius">16dp</dimen>
     <!-- 对齐小米控制中心音乐卡比例：封面约占卡宽 27%（146dp 卡 ≈ 40dp），圆角约封面边长 25%（≈ 10dp） -->
+    <!-- 统一内边距：内容列 13dp；右上圆钮距上/右同取 13dp，使圆钮顶边与封面顶边同线、
+         圆钮右边与文字列右缘同线（封面距上=距左=13dp，圆钮距上=距右=13dp） -->
+    <dimen name="widget_xiaomi_compact_inset">13dp</dimen>
     <dimen name="widget_xiaomi_compact_cover_size">40dp</dimen>
     <dimen name="widget_xiaomi_compact_cover_corner">10dp</dimen>
 </resources>

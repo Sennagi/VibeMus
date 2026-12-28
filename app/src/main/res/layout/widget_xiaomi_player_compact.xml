@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 小米小组件 2×2：背景与 4×2 同源（composeWidgetBackground 位图 + 圆角 outline）。
      内容版式对齐小米控制中心音乐卡（146dp 卡片实测比例）：
-     - 内边距 13dp（≈ 卡宽 9%）：封面、歌名、艺术家、上一首图标左缘同列；
+     - 内边距统一 13dp（@dimen/widget_xiaomi_compact_inset，≈ 卡宽 9%）：封面距卡上=距卡左=13dp、
+       歌名/艺术家左缘与封面左缘同列；右上圆钮距卡上=距卡右=13dp（顶边与封面顶边同线、右边与文字列右缘同线）；
      - 左上封面 40dp（≈ 卡宽 27%）、圆角 10dp（≈ 封面 25%）；
-     - 右上「打开应用」28dp 圆形半透明按钮（距上/右各 7dp，圆心略高于封面中心），
+     - 右上「打开应用」28dp 圆形半透明按钮（距上/右各 13dp，与封面顶边对齐），
        内嵌 16dp 内容区的投屏图标（图标占圆约 50%，与小米圆钮 49% 同比例）；
      - 歌名 15sp 粗体（CJK 字高≈40px，对齐小米 39px）、艺术家 12sp（70% 透明度），整体底对齐：封面 → 弹性空白 → 歌名 / 艺术家 → 按钮行；
      - 按钮行：上一首 / 下一首 28dp、播放键 34dp 居中（可见三角约 18×21dp），播放键约为上一首 1.3~1.4 倍，与小米 54×64 / 42×44 同级；
@@ -35,7 +36,7 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="13dp">
+        android:padding="@dimen/widget_xiaomi_compact_inset">
 
         <RelativeLayout
             android:layout_width="match_parent"
@@ -134,16 +135,17 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- 右上「打开应用 / 妙播」按钮：28dp 圆片 + 6dp 内边距（图标内容区 16dp），距卡上/右各 7dp。
+    <!-- 右上「打开应用 / 妙播」按钮：28dp 圆片 + 6dp 内边距（图标内容区 16dp），距卡上/右各 13dp
+         （与内容 13dp 内边距统一：距上=距右=封面距上=封面距左=13dp，圆钮顶边与封面顶边同线）。
          默认不套圆底（background=@null）；有外接音频输出设备时才由 Provider 设置圆片背景并换成
-         对应设备图标（miuix symbol 光栅化位图）。作为根 FrameLayout 的右上角浮层，避开 13dp 内边距裁切。 -->
+         对应设备图标（miuix symbol 光栅化位图）。作为根 FrameLayout 的右上角浮层，避开内容内边距裁切。 -->
     <ImageButton
         android:id="@+id/widget_open_app"
         android:layout_width="28dp"
         android:layout_height="28dp"
         android:layout_gravity="top|end"
-        android:layout_marginTop="7dp"
-        android:layout_marginEnd="7dp"
+        android:layout_marginTop="@dimen/widget_xiaomi_compact_inset"
+        android:layout_marginEnd="@dimen/widget_xiaomi_compact_inset"
         android:background="@null"
         android:contentDescription="@string/widget_open_app_desc"
         android:padding="6dp"

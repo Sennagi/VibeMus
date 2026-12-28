@@ -53,6 +53,25 @@
                 android:importantForAccessibility="no"
                 android:scaleType="centerCrop"
                 android:src="@drawable/mg_ic_album_placeholder" />
+
+            <!-- 右上「打开应用 / 妙播」按钮：28dp 圆片 + 6dp 内边距（图标内容区 16dp）。
+                 放在内容区头部 RelativeLayout 内（而非根 FrameLayout 浮层）：距卡上/右由内容
+                 内边距统一提供（13dp，平板等比缩放时同步缩小），且 RelativeLayout 子视图才支持
+                 RemoteViews setViewLayoutWidth/Height/Margin，平板缩放才能生效。
+                 默认不套圆底（background=@null）；有外接音频输出设备时才由 Provider 设置圆片
+                 背景并换成对应设备图标（miuix symbol 光栅化位图）。 -->
+            <ImageButton
+                android:id="@+id/widget_open_app"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_alignParentTop="true"
+                android:layout_alignParentEnd="true"
+                android:background="@null"
+                android:contentDescription="@string/widget_open_app_desc"
+                android:padding="6dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/mg_ic_widget_cast"
+                android:tint="@android:color/white" />
         </RelativeLayout>
 
         <!-- RemoteViews 不允许 Space，用空白 FrameLayout 撑开上下间距 -->
@@ -106,24 +125,28 @@
                 android:src="@drawable/mg_ic_widget_skip_previous"
                 android:tint="@android:color/white" />
 
-            <FrameLayout
+            <!-- 用 LinearLayout（而非 FrameLayout）承载播放键：RemoteViews 的
+                 setViewLayoutWidth/Height 只对 LinearLayout/RelativeLayout 子视图生效，
+                 平板等比缩放时播放键才能跟着缩小。 -->
+            <LinearLayout
                 android:id="@+id/widget_compact_play_slot"
                 android:layout_width="0dp"
                 android:layout_height="34dp"
-                android:layout_weight="1">
+                android:layout_weight="1"
+                android:gravity="center"
+                android:orientation="horizontal">
 
                 <ImageButton
                     android:id="@+id/widget_play_pause"
                     android:layout_width="34dp"
                     android:layout_height="34dp"
-                    android:layout_gravity="center"
                     android:background="@null"
                     android:contentDescription="@string/widget_play_pause_desc"
                     android:enabled="false"
                     android:scaleType="fitCenter"
                     android:src="@drawable/mg_ic_widget_play"
                     android:tint="@android:color/white" />
-            </FrameLayout>
+            </LinearLayout>
 
             <ImageButton
                 android:id="@+id/widget_next"
@@ -137,22 +160,4 @@
                 android:tint="@android:color/white" />
         </LinearLayout>
     </LinearLayout>
-
-    <!-- 右上「打开应用 / 妙播」按钮：28dp 圆片 + 6dp 内边距（图标内容区 16dp），距卡上/右各 13dp
-         （与内容 13dp 内边距统一：距上=距右=封面距上=封面距左=13dp，圆钮顶边与封面顶边同线）。
-         默认不套圆底（background=@null）；有外接音频输出设备时才由 Provider 设置圆片背景并换成
-         对应设备图标（miuix symbol 光栅化位图）。作为根 FrameLayout 的右上角浮层，避开内容内边距裁切。 -->
-    <ImageButton
-        android:id="@+id/widget_open_app"
-        android:layout_width="28dp"
-        android:layout_height="28dp"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="@dimen/widget_xiaomi_compact_inset"
-        android:layout_marginEnd="@dimen/widget_xiaomi_compact_inset"
-        android:background="@null"
-        android:contentDescription="@string/widget_open_app_desc"
-        android:padding="6dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/mg_ic_widget_cast"
-        android:tint="@android:color/white" />
 </FrameLayout>

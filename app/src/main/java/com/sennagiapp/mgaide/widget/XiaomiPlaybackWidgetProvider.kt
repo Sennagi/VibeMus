@@ -278,9 +278,6 @@ internal object XiaomiWidgetRenderer {
             val openPx = scaled(28f)
             setViewLayoutWidth(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
             setViewLayoutHeight(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
-            val openMarginPx = scaled(insetDp)
-            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_TOP, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
-            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_END, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
             val openPadPx = scaled(6f)
             setViewPadding(R.id.widget_open_app, openPadPx, openPadPx, openPadPx, openPadPx)
         }

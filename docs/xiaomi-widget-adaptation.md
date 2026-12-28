@@ -498,3 +498,9 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 
 ### 2×2 平板改为完全等比缩小（2026-12-29）
 用户实拍平板仍不协调（「没办法根据手机版的完全等比例缩小调整吗」），上一版只缩字号 + 压缩留白/封面，比例与手机版不一致。改为统一 `scale = height / 146dp`（上限 1，不放大；`height >= 144dp` 直接取 1 避免临界抖动）：手机分支仍只设 DIP 15f/12f 字号、零尺寸覆盖；平板小网格分支把内边距 13dp、封面 40dp、字号 15/12、两处 marginTop 2/3dp、播放键 34dp、侧钮 28dp、右上钮 28dp + padding 6dp + 距上/右 13dp 全部同乘 `scale`（107dp → 0.733），设备图标位图由 `fitCenter` 随内容区自动缩小。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。
+
+### 2×2 平板细节修正：FrameLayout 子视图的 RemoteViews 尺寸覆盖无效（2026-12-29）
+用户平板实拍显示右上投屏图标与播放键仍偏大：`RemoteViews.setViewLayoutWidth/Height/Margin` 只对 `LinearLayout` / `RelativeLayout` 的直接子视图生效，而 `widget_open_app` 原在根 `FrameLayout`、`widget_play_pause` 原在 `widget_compact_play_slot`（`FrameLayout`）内，缩放调用被忽略。
+- `widget_open_app` 移入 `widget_compact_content` 头部 `RelativeLayout`（`alignParentTop/End`，无额外 margin，距卡上/右由 content padding 13dp×scale 统一提供，仍与封面顶边同线）；Provider 删除其 margin 覆盖，保留宽高 28dp×scale 与 padding 6dp×scale。
+- `widget_compact_play_slot` 由 `FrameLayout` 改为 `LinearLayout(horizontal, gravity=center)`，`widget_play_pause` 成为 LinearLayout 子视图，34dp×scale 覆盖生效。
+- 手机（scale=1）位置与观感不变（open_app 仍距上/右 13dp）。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。

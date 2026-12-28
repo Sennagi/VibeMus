@@ -75,6 +75,7 @@ internal object PadWidgetCore {
                 context, WidgetStyleStore.KEY_PLAYER, cover,
                 size.widthDp, (size.heightDp - padTopDp - padBottomDp).toInt(),
                 dark = palette.isDark,
+                compact = true,
             )
         )
         applyWidgetBackgroundOutline(views, R.id.widget_background, compact = true)

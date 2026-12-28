@@ -6,8 +6,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
@@ -175,6 +178,7 @@ internal fun widgetCornerDp(compact: Boolean = false): Float = when {
  *
  * @param key WidgetStyleStore 的种类槽位（player/lyrics/quick）
  * @param cover 播放封面；无壁纸时作为模糊底图
+ * @param compact 紧凑规格（2×2 / 2×1）：只影响磨砂玻璃档的圆角半径（与宿主 outline 同口径）
  */
 internal fun composeWidgetBackground(
     context: Context,
@@ -183,6 +187,7 @@ internal fun composeWidgetBackground(
     wDp: Int,
     hDp: Int,
     dark: Boolean,
+    compact: Boolean = false,
 ): Bitmap {
     val density = context.resources.displayMetrics.density
     val w0 = (wDp * density).coerceAtLeast(64f)
@@ -195,10 +200,12 @@ internal fun composeWidgetBackground(
     val canvas = Canvas(out)
     val paint = Paint(Paint.FILTER_BITMAP_FLAG)
 
-    // 壁纸自定义已移除，三种背景模式与播放界面三档材质一一对应：
+    // 壁纸自定义已移除，前三档背景模式与播放界面三档材质一一对应，第 4 档磨砂玻璃为小组件独有：
     // - 模糊封面 = 现有封面盒式模糊 + 可读性薄膜（播放页 BlurredArtworkBackground 自带压暗/提亮）；
     // - 取色流光 = 播放页 FlowingBackground：取色纵向渐变底 + AGSL 色团（同公式 CPU 烘焙一帧，无额外薄膜）；
-    // - 彩色流光 = 播放页 DynamicFlowBackground：同一管线生成一帧 + 顶/底 scrim（无额外薄膜）。
+    // - 彩色流光 = 播放页 DynamicFlowBackground：同一管线生成一帧 + 顶/底 scrim（无额外薄膜）；
+    // - 磨砂玻璃 = 仿系统日历 4×1 MAML 小组件的 HyperMaterial 玻璃（ColorBlendConfig 色值 +
+    //   BloomStroke 高光描边），底层仍是雾化封面，全部在本地位图里合成。
     val mode = WidgetStyleStore.loadStyle(context, key).backgroundMode
     val dst = RectF(0f, 0f, wPx.toFloat(), hPx.toFloat())
     when (mode) {
@@ -256,6 +263,20 @@ internal fun composeWidgetBackground(
             // 与播放页 DynamicFlowBackground 末尾的 scrim 同口径：顶 18% → 中 0 → 底 30%
             drawDynamicFlowScrim(canvas, dark, wPx, hPx)
         }
+        WidgetStyleStore.BackgroundMode.GLASS -> {
+            // 磨砂玻璃：底图（雾化封面/取色底）→ 系统同款玻璃色渐变 → 左上斜向柔光 →
+            // 底部内阴影 → BloomStroke 内描边 → 极轻磨砂颗粒，全部画进 out
+            // （圆角仍由宿主裁，内描边只按圆角半径走）。
+            drawGlassBackground(
+                out = out,
+                cover = cover,
+                dark = dark,
+                wPx = wPx,
+                hPx = hPx,
+                cornerPx = widgetCornerDp(compact) * density * renderScale,
+                pxPerDp = density * renderScale,
+            )
+        }
     }
 
     // 圆角不烘进位图：位图用 fitXY 铺满 ImageView，实际显示尺寸约为 OPTION_MIN_* 的
@@ -289,6 +310,135 @@ private fun blurredCoverOrSolid(cover: Bitmap?, dark: Boolean): Bitmap {
     }
     if (small !== cover) small.recycle()
     return Bitmap.createBitmap(pixels, smallWidth, smallHeight, Bitmap.Config.ARGB_8888)
+}
+
+/**
+ * 磨砂玻璃背景（第 4 档，小组件独有）。
+ *
+ * 第三方普通 AppWidget（RemoteViews）拿不到桌面/个人助理的真背景模糊（那是 MAML 小组件
+ * HyperMaterial 引擎的能力，详见 docs/xiaomi-widget-adaptation.md），这里在自绘位图里仿制：
+ * - 底图：与「模糊封面」同一份重度雾化的封面（无封面时用取色流光渐变底），略提饱和度让颜色透出来；
+ * - 玻璃着色：直接沿用系统日历 calendar_os4_material 的 ColorBlendConfig 色值
+ *   （浅色 #B3FFFFFF→#33F9F9F9，深色 #52000000→#75000000），上浓下淡；
+ * - 高光：左上→右下的斜向柔光 + BloomStroke 风格内描边（左上亮、右下弱）+ 底部内阴影；
+ * - 磨砂颗粒：±3/255 的逐像素噪声，消除纯色区的塑料感。
+ *
+ * 圆角不在这里裁：与其余三档一致，交给宿主 setClipToOutline / 预览 RoundedCornerShape，
+ * 内描边半径取 [widgetCornerDp]（与宿主 outline 同一 dp 口径）。
+ */
+private fun drawGlassBackground(
+    out: Bitmap,
+    cover: Bitmap?,
+    dark: Boolean,
+    wPx: Int,
+    hPx: Int,
+    cornerPx: Float,
+    pxPerDp: Float,
+) {
+    val canvas = Canvas(out)
+    val w = wPx.toFloat()
+    val h = hPx.toFloat()
+
+    // 1. 玻璃后面的内容：雾化封面（略提饱和度），无封面时用取色流光渐变底。
+    if (cover == null) {
+        drawToneFlowBase(canvas, widgetBackgroundTones(null, dark), dark, wPx, hPx)
+    } else {
+        val fill = blurredCoverOrSolid(cover, dark)
+        val scale = max(w / fill.width, h / fill.height)
+        val fillW = (fill.width * scale).toInt().coerceAtLeast(wPx)
+        val fillH = (fill.height * scale).toInt().coerceAtLeast(hPx)
+        val filled = Bitmap.createScaledBitmap(fill, fillW, fillH, true)
+        val src = android.graphics.Rect(
+            (fillW - wPx) / 2, (fillH - hPx) / 2,
+            (fillW - wPx) / 2 + wPx, (fillH - hPx) / 2 + hPx,
+        )
+        val basePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.22f) })
+        }
+        canvas.drawBitmap(filled, src, RectF(0f, 0f, w, h), basePaint)
+        if (filled !== fill) filled.recycle()
+        fill.recycle()
+    }
+
+    // 2. 玻璃着色（系统日历 ColorBlendConfig 同色值）。
+    val tintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, h,
+            if (dark) intArrayOf(0x52000000, 0x75000000)
+            else intArrayOf(0xB3FFFFFF.toInt(), 0x33F9F9F9),
+            null, Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, w, h, tintPaint)
+
+    // 3. 斜向柔光（BloomStroke 的定向光：左上强、右下弱）。
+    val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, 0f, w, h,
+            intArrayOf(
+                if (dark) 0x24FFFFFF else 0x40FFFFFF,
+                if (dark) 0x0AFFFFFF else 0x14FFFFFF,
+                0x00FFFFFF,
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, w, h, sheenPaint)
+
+    // 4. 底部内阴影：给玻璃一点厚度（上亮下暗）。
+    val shadeTop = h * 0.62f
+    val bottomShade = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = LinearGradient(
+            0f, shadeTop, 0f, h,
+            intArrayOf(0x00000000, if (dark) 0x26000000 else 0x14000000),
+            null, Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, shadeTop, w, h, bottomShade)
+
+    // 5. BloomStroke 内描边：亮边从左上衰减到右下。
+    val radius = cornerPx.coerceAtMost(minOf(w, h) / 2f)
+    val strokeW = (1.1f * pxPerDp).coerceAtLeast(1.5f)
+    val inset = strokeW / 2f
+    val strokeRect = RectF(inset, inset, w - inset, h - inset)
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = strokeW
+        shader = LinearGradient(
+            0f, 0f, w, h,
+            if (dark) intArrayOf(0x66FFFFFF, 0x24FFFFFF, 0x0DFFFFFF)
+            else intArrayOf(0xCCFFFFFF.toInt(), 0x47FFFFFF, 0x1AFFFFFF),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    val strokeRadius = (radius - inset).coerceAtLeast(0f)
+    canvas.drawRoundRect(strokeRect, strokeRadius, strokeRadius, strokePaint)
+
+    // 6. 磨砂颗粒。
+    applyFrostGrain(out, amplitude = 3)
+}
+
+/** 逐像素叠加 ±[amplitude]/255 的确定性噪声（LCG），只动 RGB 不动 alpha。 */
+private fun applyFrostGrain(bitmap: Bitmap, amplitude: Int) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 0 || h <= 0) return
+    val px = IntArray(w * h)
+    bitmap.getPixels(px, 0, w, 0, 0, w, h)
+    var seed = 0x2545F491
+    for (i in px.indices) {
+        seed = seed * 1664525 + 1013904223
+        // 取高 8 位映射到 -amplitude..amplitude
+        val n = (((seed ushr 24) and 0xFF) - 128) * amplitude / 128
+        val c = px[i]
+        val r = (((c shr 16) and 0xFF) + n).coerceIn(0, 255)
+        val g = (((c shr 8) and 0xFF) + n).coerceIn(0, 255)
+        val b = ((c and 0xFF) + n).coerceIn(0, 255)
+        px[i] = (c and -0x1000000) or (r shl 16) or (g shl 8) or b
+    }
+    bitmap.setPixels(px, 0, w, 0, 0, w, h)
 }
 
 /** 供设置页预览与桌面端共用：同一份 AlbumTones 取色，保证所见即所得。 */

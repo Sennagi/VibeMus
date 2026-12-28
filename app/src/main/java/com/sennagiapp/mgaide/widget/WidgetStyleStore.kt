@@ -47,13 +47,16 @@ object WidgetStyleStore {
     }
 
     /**
-     * 小组件背景模式：与播放界面 [com.sennagiapp.mgaide.ui.settings.PlaybackStyle] 三档同口径。
+     * 小组件背景模式：前三档与播放界面 [com.sennagiapp.mgaide.ui.settings.PlaybackStyle] 同口径，
      * 桌面小部件是静态位图，两档流光烘焙成静态取色渐变。
+     * [GLASS]（磨砂玻璃）为小组件独有第 4 档：仿系统日历 MAML 小组件的 HyperMaterial 玻璃参数，
+     * 第三方普通 AppWidget 拿不到宿主真模糊，在自绘背景位图里合成（见 WidgetRendering.drawGlassBackground）。
      */
     enum class BackgroundMode(val label: String) {
         FOLLOW_COVER("模糊封面"),
         TONE_FLOW("取色流光"),
         COLOR_FLOW("彩色流光"),
+        GLASS("磨砂玻璃"),
     }
 
     data class Style(

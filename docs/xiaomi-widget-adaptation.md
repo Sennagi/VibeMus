@@ -412,3 +412,29 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
   - 设置页 4×2 实拍预览（`WidgetPreview.kt` 的 `PlayerPreviewBody`）同步新增 `PreviewOpenAppButton`：`remember { WidgetAudioDeviceDetector.current(context) }`，有设备 `CircleShape` 圆底（深色 0x1FFFFFFF / 浅色 0x141A1A1A）+ `WidgetAudioDeviceIcons.bitmap` 着色图标，无设备仅 cast 图标，`padding(top=10.dp, end=10.dp)`。真机进入 设置 → 小米小组件 截屏确认预览右上角圆底 + 眼镜图标正常。
 - 下一首右侧边距偏大：根因是 `widget_music_player.xml` 中 `widget_next` 带 `android:layout_marginEnd="2dp"`，而 `widget_prev` 无对应 margin，导致下一首比上一首靠内约 2dp（6px）；删除该 marginEnd 后修复。
   - 真机实测：`widget_text_column` (487,192)-(1013,572)，按钮行 `widget_prev` (535,467)-(625,557)、`widget_next` (875,467)-(965,557) → prev 左缘 535 与 next 右缘 965 分别贴文字列左右缘（535/965）；可见笔画上一首距内容左缘 22px、下一首距内容右缘 23px（±1px 为矢量抗锯齿差异），视觉对称。
+
+### 第 4 档背景模式：磨砂玻璃（2026-12-28）
+
+> 起因：用户希望小组件做成系统日历 4×1 那种「通透磨砂质感」。拆包结论见 `.workbuddy/memory/2026-12-28.md`：
+> 真背景模糊（壁纸透出）只有 MAML 小组件能拿到（`calendar-4x1-maml.mtz` 的 `<MaterialToken tokenName="calendar_os4_material">`，
+> `BackgroundBlurConfig/GlassConfig/ColorBlendConfig/BloomStrokeConfig`，由桌面 Flutter 引擎 + 个人助理 `WidgetHostView.setBlurIfNeed`
+> 按 `widget_support_blur` 宿主注入）；第三方普通 AppWidget（RemoteViews）没有声明入口，拿不到。
+> 因此做成本地位图管线里的第 4 档背景模式「磨砂玻璃」，色值对齐系统日历的 MaterialToken，视觉仿制而非真模糊。
+
+- 枚举：`WidgetStyleStore.BackgroundMode` 新增 `GLASS("磨砂玻璃")`，与前三档并列（`FOLLOW_COVER` / `TONE_FLOW` / `COLOR_FLOW` / `GLASS`）；设置页下拉走 `BackgroundMode.entries`，自动多出第 4 项（标签：磨砂玻璃 / すりガラス / Frosted glass / 磨砂玻璃），两处 summary 文案改为「前三档与播放界面同款，另有仿系统日历的磨砂玻璃」。
+- 合成：`WidgetRendering.kt` 新增 `drawGlassBackground(...)` + `applyFrostGrain(...)`，`composeWidgetBackground` 的 `when (mode)` 新增 `GLASS` 分支：
+  1. 底图：有封面 → `blurredCoverOrSolid` 重度雾化封面 + `ColorMatrix.setSaturation(1.22f)`；无封面 → `drawToneFlowBase(canvas, widgetBackgroundTones(null, dark), ...)`；
+  2. 玻璃着色（系统日历 `ColorBlendConfig` 同色值，纵向 `LinearGradient`）：深色 `#52000000 → #75000000`，浅色 `#B3FFFFFF → #33F9F9F9`；
+  3. 斜向柔光（左上→右下，`0/0.45/1` 三档）：深 `#24FFFFFF → #0AFFFFFF → #00FFFFFF`，浅 `#40FFFFFF → #14FFFFFF → #00FFFFFF`；
+  4. 底部内阴影：自 `h*0.62` 起 `#00000000 →` 深 `#26000000` / 浅 `#14000000`；
+  5. BloomStroke 内描边：`strokeW = max(1.1dp, 1.5px)`，内缩半个线宽画 `drawRoundRect`，圆角半径 = `widgetCornerDp(compact) * density * renderScale`（与宿主 `setClipToOutline` 同 dp 口径）；描边渐变深 `#66FFFFFF → #24FFFFFF → #0DFFFFFF`，浅 `#CCFFFFFF → #47FFFFFF → #1AFFFFFF`；
+  6. 磨砂颗粒：`applyFrostGrain(out, amplitude = 3)`，确定性 LCG（种子 `0x2545F491`）逐像素 ±3/255 噪声，只动 RGB 不动 alpha。
+- 圆角仍不烘进位图（与其余三档一致，宿主 `setClipToOutline` / 预览 `RoundedCornerShape` 裁），只是内描边需要知道圆角半径，因此 `composeWidgetBackground` 新增 `compact: Boolean = false` 参数并透传到 `drawGlassBackground`：
+  - `XiaomiPlaybackWidgetProvider` 2×2 分支传 `compact = true`（小米 18dp）；
+  - `PadWidgetCore.playerViews`（平板 2×1）传 `compact = true`；
+  - `WidgetPreview` 传 `compact = compact`；
+  - `MusicPlayerWidgetProvider.renderPlayerAt`（安卓 4×2 / 小米 4×2 共用的 `renderForId`）用默认 `false`（小米 24dp、其余 20dp）。
+- 离屏验证（设备锁屏无法截桌面，用临时 debug 广播 receiver 渲染样本 PNG，验证后已删除该临时文件）：
+  - 4×2 浅色：乳白半透玻璃（上浓下淡）+ 左上高光 + 细亮边，叠在壁纸上像系统日历；深色：烟熏玻璃 + 弱高光描边；
+  - 无封面兜底：取色流光渐变底 + 玻璃着色，浅/深都成立；
+  - 2×2 compact（18dp）内描边与圆角贴合，2×1（15dp）同样正常。

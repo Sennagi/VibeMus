@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sennagiapp.mgaide.R
-import com.sennagiapp.mgaide.widget.trimBlurredBars
 import com.sennagiapp.mgaide.widget.WidgetAudioDeviceDetector
 import com.sennagiapp.mgaide.widget.WidgetAudioDeviceIcons
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
@@ -210,9 +209,9 @@ internal fun XiaomiBarTitleWidgetPreview(
 }
 
 /**
- * 小米小组件 2×1 封面版实拍预览：与桌面端 `XiaomiPlaybackWidgetProvider.barCoverViews` 同一套自适应公式
- * （封面固定 40dp 正方形，四边统一内边距 = (高 - 40dp)/2，保证封面距左 = 距上 = 距下；
- * 播放键间距随内边距联动，保持距卡左 63dp；封面同样裁掉上下模糊边，图标不套圆底）。
+ * 小米小组件 2×1 封面版实拍预览：与桌面端 `XiaomiPlaybackWidgetProvider.barCoverViews` 同一套容器自适应
+ * （上下 padding 为 0、由居中对齐按实际高度均分上下留白，左右 padding = (高 - 封面边长)/2，
+ * 封面边长 = min(40dp, 高 - 12dp)，保证封面容器不被挤出裁切且距左 ≈ 距上 = 距下；图片显示方式不变）。
  */
 @Composable
 internal fun XiaomiBarCoverWidgetPreview(
@@ -232,17 +231,15 @@ internal fun XiaomiBarCoverWidgetPreview(
             backgroundMode = style.backgroundMode,
             modifier = Modifier.fillMaxSize(),
         )
-        val displayCover = remember(cover) {
-            cover?.asAndroidBitmap()?.let { trimBlurredBars(it).asImageBitmap() }
-        }
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val coverSize = 40.dp
-            val inset = maxOf((maxHeight - coverSize) / 2, 6.dp)
+            val minInset = 6.dp
+            val coverSize = minOf(40.dp, maxHeight - minInset * 2)
+            val inset = (maxHeight - coverSize) / 2
             val gap = 63.dp - inset - coverSize
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(inset),
+                    .padding(horizontal = inset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -250,9 +247,9 @@ internal fun XiaomiBarCoverWidgetPreview(
                         .size(coverSize)
                         .clip(RoundedCornerShape(coverSize / 4f))
                 ) {
-                if (displayCover != null) {
+                if (cover != null) {
                     Image(
-                        bitmap = displayCover,
+                        bitmap = cover,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,

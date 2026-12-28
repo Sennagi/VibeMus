@@ -24,12 +24,21 @@ object WidgetStyleStore {
 
     private const val PREFS = "widget_style_prefs"
     private const val KEY_LAYOUT_MODE = "layout_mode"
+    private const val KEY_INTRO_SWIPE_HINT_SHOWN = "intro_swipe_hint_shown"
 
     fun loadLayoutMode(context: Context): Int =
         prefs(context).getInt(KEY_LAYOUT_MODE, 0).coerceIn(0, 4)
 
     fun saveLayoutMode(context: Context, mode: Int) {
         prefs(context).edit().putInt(KEY_LAYOUT_MODE, mode.coerceIn(0, 4)).apply()
+    }
+
+    /** 小组件引导页首次进入的「自动来回切页」提示是否已经播过（只提示一次）。 */
+    fun isIntroSwipeHintShown(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_INTRO_SWIPE_HINT_SHOWN, false)
+
+    fun markIntroSwipeHintShown(context: Context) {
+        prefs(context).edit().putBoolean(KEY_INTRO_SWIPE_HINT_SHOWN, true).apply()
     }
 
     /** 壁纸落盘长边上限：小部件最大一两千像素，按屏幕分辨率存纯属浪费。 */

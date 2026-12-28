@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  * - manifest 标 `miuiWidget=true` / `miuiAutoScale=false`，系统/小米桌面把它当小米小部件；
  * - 4×2 直接复用原有安卓 4×2 小组件的布局（[MusicWidgetCore.layoutId]）、位图背景合成
  *   （模糊封面 / 取色流光 / 彩色流光）与深浅色板，支持同一套背景设计修改能力，
- *   不套字号缩放与适应布局留白；
+ *   字号随「字号」设置缩放，不套适应布局留白；
  * - 2×2 独立版式（左上小封面 + 右上圆形打开应用 + 歌名/艺术家 + 上一首/播放/下一首），
  *   比例对齐小米控制中心音乐卡（13dp 内边距、40dp 封面、28dp 圆钮、28/34/28dp 控制键），
  *   背景与深浅配色同样走 [WidgetStyleStore]（与 4×2 同一套背景合成与色板）；
@@ -156,6 +156,8 @@ internal object XiaomiWidgetRenderer {
         // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
         val compactDark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
         val compactPalette = widgetPalette(compactDark)
+        // 字号随「字号」设置缩放（与 4×2 同口径：15dp / 12dp × textScale）
+        val compactTextScale = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER).textScale
         // 右上角「妙播」按钮：只有外接音频输出设备（耳机/音箱/车机/电视/USB 等）时才套圆底并显示对应设备图标；
         // 没设备不套圈，保留默认投屏图标。识别与图标映射见 WidgetAudioDevice.kt。
         val audioDevice = WidgetAudioDeviceDetector.current(context)
@@ -185,9 +187,9 @@ internal object XiaomiWidgetRenderer {
                     ?: context.getString(R.string.widget_xiaomi_unknown_artist)
                 else context.getString(R.string.widget_xiaomi_empty),
             )
-            // DIP 单位 = 不吃系统字体缩放；小米 2×2 固定基准字号（与 4×2 同口径）
-            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f)
-            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f)
+            // DIP 单位 = 不吃系统字体缩放；字号倍率跟随「字号」设置（与 4×2 同口径）
+            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * compactTextScale)
+            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * compactTextScale)
             // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
             val thumb = compactCoverThumb(context, artwork)
             if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
@@ -253,7 +255,8 @@ internal object XiaomiWidgetRenderer {
 
     /**
      * 4×2：直接复用原有安卓 4×2 小组件的版式与背景设计（[MusicWidgetCore.renderForId]）：
-     * 背景位图走同一套模糊封面 / 取色流光 / 彩色流光合成与深浅色板，仅不套字号缩放与适应布局留白。
+     * 背景位图走同一套模糊封面 / 取色流光 / 彩色流光合成与深浅色板，字号随「字号」设置缩放，
+     * 不套适应布局留白。
      */
     private fun renderWide(
         context: Context,
@@ -277,7 +280,7 @@ internal object XiaomiWidgetRenderer {
                         title = state.title,
                         isPlaying = state.playing,
                         cover = artwork,
-                        applyTextScale = false,
+                        applyTextScale = true,
                         applyLayoutPadding = false,
                         fallback = fallback,
                     ),

@@ -1,6 +1,8 @@
 package com.sennagiapp.mgaide.ui.settings
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -60,12 +64,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.sennagiapp.mgaide.ui.components.BackgroundStyleGrid
 import com.sennagiapp.mgaide.ui.components.MgaideBlurBottomSheet
 import com.sennagiapp.mgaide.ui.components.SheetGlassIconButton
-import com.sennagiapp.mgaide.ui.components.mgaideSheetContentInset
+import com.sennagiapp.mgaide.ui.components.sheetContentBottomInset
 import com.sennagiapp.mgaide.ui.i18n.tr
 import com.sennagiapp.mgaide.ui.theme.MgaideIcons
+import com.sennagiapp.mgaide.ui.theme.rememberPredictiveBackEnabledState
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
@@ -79,6 +86,9 @@ internal data class WidgetCustomizeRequest(
     val page: Int,
     val bounds: Rect,
 )
+
+/** 浮层底部工具栏的两个独立入口（Nexio：壁纸 + 自定义） */
+private enum class CustomizeSheet { NONE, CUSTOMIZE, BACKGROUND }
 
 /** 与 Nexio 同款：压屏深灰底 */
 private val WidgetCustomizeScrim = Color(0xFF1A1A1A)
@@ -134,11 +144,14 @@ internal fun rememberWidgetDark(
  * 小部件自定义浮层。
  *
  * 照搬 Nexio 的交互：点「自定义」后小部件从页面原位连贯移到屏幕中央（只位移不缩放），
- * 其余区域压成深灰；顶栏「取消 / 应用」胶囊，底部圆形工具钮打开自定义面板（面板升起时
- * 小部件整体上移，落在面板之上那半屏的正中）。
+ * 其余区域压成深灰；顶栏「取消 / 应用」胶囊，底部圆形工具钮（Nexio 同款「背景 | 自定义」
+ * 双钮 + 中间竖分隔条）：点「背景」打开与播放界面同款的背景档位网格面板（三张 16:9 预览卡、
+ * 选中框缩放淡入、卡下样式名），点「自定义」打开外观面板（深浅模式 / 字号）；面板升起时
+ * 小部件整体上移，落在面板之上那半屏的正中。
  * 编辑期间改的是本地草稿：[onApply] 才落盘，[onDismiss] 直接还原。
+ * 系统返回（含预测性返回）：面板展开时先收面板；无面板时等同「取消」只退出编辑态，不退出设置页。
  *
- * @param customizeContent 面板里的外观设置行（接收当前草稿样式与更新回调）
+ * @param customizeContent 自定义面板里的外观设置行（深浅模式 / 字号；接收草稿与更新回调）
  * @param preview 小部件预览本体（页面与浮层共用同一份，逐像素重合）
  */
 @Composable
@@ -156,12 +169,17 @@ internal fun WidgetCustomizeOverlay(
     val densityObj = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
+    // 面板顶距/底距与连底弹窗同口径：平板 56dp 顶距 + 16dp 底距，手机 58dp 顶距 + 状态栏 + 60dp 底距
+    val isTabletSheet = LocalConfiguration.current.smallestScreenWidthDp >= 600
+    val sheetTopInset = if (isTabletSheet) 56.dp else 58.dp
 
     // 进浮层那一刻的快照；取消时直接丢弃即可
     var draftStyle by remember(request.page) { mutableStateOf(style) }
-    var showSheet by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf(CustomizeSheet.NONE) }
     val sheetShift = remember { Animatable(0f) }
-    var sheetHeightPx by remember { mutableFloatStateOf(0f) }
+    // 两张面板各自量高：小部件上移量 = 当前升起那张面板高度的一半
+    var customizeSheetHeightPx by remember { mutableFloatStateOf(0f) }
+    var backgroundSheetHeightPx by remember { mutableFloatStateOf(0f) }
 
     val move = remember { Animatable(0f) }
     val scrim = remember { Animatable(0f) }
@@ -174,7 +192,7 @@ internal fun WidgetCustomizeOverlay(
     fun close(after: () -> Unit) {
         if (closing) return
         closing = true
-        showSheet = false
+        activeSheet = CustomizeSheet.NONE
         scope.launch {
             coroutineScope {
                 launch { toolAlpha.animateTo(0f, tween(150)) }
@@ -200,6 +218,47 @@ internal fun WidgetCustomizeOverlay(
         close(onDismiss)
     }
 
+    // ── 系统返回 / 预测性返回 ──
+    // 2026-12-28 用户「进入编辑小组件状态时，系统触发的返回优化没做好，直接推出整个页面了，
+    // 正常应该是只退编辑状态」：浮层在场时返回只能退出编辑态（等同「取消」，丢弃草稿），
+    // 不能穿透到 NavDisplay 把整个小组件设置页 pop 掉。
+    //  · 面板展开（背景 / 自定义）：返回由面板自己收（MgaideBlurBottomSheet 的返回门 / Nexio 跟手收起），
+    //    这里不挂任何回调，避免抢在面板前面把编辑态整个退掉；
+    //  · 无面板：预测性返回开关打开 → 手势逐帧倒放进入动画（小部件滑回页面原位、压屏淡出、
+    //    工具钮淡出下滑），松手取消弹回编辑态、提交才走退场；开关关闭 → BackHandler 直接走退场动画。
+    val predictiveBackEnabled = rememberPredictiveBackEnabledState().value
+    val backEnabled = activeSheet == CustomizeSheet.NONE && !closing
+    if (backEnabled) {
+        if (predictiveBackEnabled) {
+            PredictiveBackHandler(enabled = true) { events ->
+                try {
+                    events.collect { event ->
+                        val remain = (1f - event.progress).coerceIn(0f, 1f)
+                        move.snapTo(remain)
+                        scrim.snapTo(remain)
+                        toolAlpha.snapTo(remain)
+                        toolSlide.snapTo(1f - remain)
+                    }
+                    // 手势提交：从当前跟手位置把退场动画收完，再摘浮层（与点「取消」同一出口）
+                    close(onDismiss)
+                } catch (cancellation: CancellationException) {
+                    // 松手取消：弹回编辑态
+                    scope.launch {
+                        coroutineScope {
+                            launch { move.animateTo(1f, tween(MOVE_OUT_MILLIS, easing = CustomizePageEasing)) }
+                            launch { scrim.animateTo(1f, tween(DIM_OUT_MILLIS, easing = CustomizePageEasing)) }
+                            launch { toolAlpha.animateTo(1f, tween(TOOL_IN_MILLIS, easing = CustomizePageEasing)) }
+                            launch { toolSlide.animateTo(0f, tween(TOOL_IN_MILLIS, easing = CustomizePageEasing)) }
+                        }
+                    }
+                    throw cancellation
+                }
+            }
+        } else {
+            BackHandler(enabled = true) { cancel() }
+        }
+    }
+
     LaunchedEffect(Unit) {
         coroutineScope {
             launch {
@@ -223,8 +282,12 @@ internal fun WidgetCustomizeOverlay(
     }
 
     // 面板升起时小部件整体上移，落在「面板之上那半屏」的正中
-    LaunchedEffect(showSheet, sheetHeightPx) {
-        val target = if (showSheet) sheetHeightPx / 2f else 0f
+    LaunchedEffect(activeSheet, customizeSheetHeightPx, backgroundSheetHeightPx) {
+        val target = when (activeSheet) {
+            CustomizeSheet.CUSTOMIZE -> customizeSheetHeightPx / 2f
+            CustomizeSheet.BACKGROUND -> backgroundSheetHeightPx / 2f
+            CustomizeSheet.NONE -> 0f
+        }
         sheetShift.animateTo(target, tween(320, easing = CustomizePageEasing))
     }
 
@@ -245,6 +308,7 @@ internal fun WidgetCustomizeOverlay(
         // 只位移不缩放：落位后仍是原尺寸
         val targetLeft = (screenW - sourceW) / 2f
         val targetTop = (screenH - sourceH) / 2f
+        val draftDark = rememberWidgetDark(context, draftStyle.themeMode, cover)
 
         // 压屏：draw 阶段读 alpha，避免每帧重组整层
         Box(
@@ -257,7 +321,7 @@ internal fun WidgetCustomizeOverlay(
                     interactionSource = null,
                     indication = null,
                     role = Role.Button,
-                    onClick = { if (showSheet) showSheet = false },
+                    onClick = { if (activeSheet != CustomizeSheet.NONE) activeSheet = CustomizeSheet.NONE },
                 )
         )
 
@@ -273,7 +337,6 @@ internal fun WidgetCustomizeOverlay(
                         sheetShift.value * p
                 }
         ) {
-            val draftDark = rememberWidgetDark(context, draftStyle.themeMode, cover)
             preview(request.page, draftStyle, draftDark, Modifier.fillMaxSize())
         }
 
@@ -299,7 +362,8 @@ internal fun WidgetCustomizeOverlay(
             )
         }
 
-        // 底部工具栏：VibeMus 没有壁纸自定义，只保留「自定义」一颗工具钮（打开外观面板）
+        // 底部工具栏：Nexio 同款双钮 + 中间竖分隔条 —— 「背景」（独立面板，与播放界面同款背景网格）
+        // 与「自定义」（深浅模式 / 字号）。VibeMus 没有壁纸自定义，所以左钮不是选图而是背景档位。
         Row(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -315,39 +379,111 @@ internal fun WidgetCustomizeOverlay(
         ) {
             Box(modifier = Modifier.padding(WidgetCustomizeToolPadding)) {
                 WidgetToolButton(
+                    // 图标与播放界面底部「背景」按钮同款（MgaideIcons.Photos）
+                    icon = MgaideIcons.Photos,
+                    contentDescription = tr("背景", ja = "背景", en = "Background", hk = "背景"),
+                    iconSize = 24.dp,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        activeSheet = CustomizeSheet.BACKGROUND
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(modifier = Modifier.padding(WidgetCustomizeToolPadding)) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 2.dp, height = 36.dp)
+                        .clip(CircleShape)
+                        .background(WidgetCustomizeToolColor)
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(modifier = Modifier.padding(WidgetCustomizeToolPadding)) {
+                WidgetToolButton(
                     icon = Icons.Rounded.GridView,
                     contentDescription = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
                     iconSize = 24.dp,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        showSheet = true
+                        activeSheet = CustomizeSheet.CUSTOMIZE
                     },
                 )
             }
         }
 
-        // 自定义面板（连底弹窗）：里面是现有的玻璃下拉行，改动写进本地草稿
+        // ① 背景面板：与播放界面「背景」弹窗同一套 BackgroundStyleGrid（16:9 三档实拍预览卡、
+        //    选中框缩放淡入、卡下样式名），选档直接写草稿、浮层里的小部件实时跟着变。
         MgaideBlurBottomSheet(
-            show = showSheet,
-            title = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
+            show = activeSheet == CustomizeSheet.BACKGROUND,
+            title = tr("背景", ja = "背景", en = "Background", hk = "背景"),
             backdrop = null,
             startAction = {
                 SheetGlassIconButton(
-                    onClick = { showSheet = false },
+                    onClick = { activeSheet = CustomizeSheet.NONE },
                     icon = MgaideIcons.Close,
                     contentDescription = tr("关闭", ja = "閉じる", en = "Close", hk = "關閉"),
                 )
             },
-            onDismissRequest = { showSheet = false },
+            onDismissRequest = {
+                if (activeSheet == CustomizeSheet.BACKGROUND) activeSheet = CustomizeSheet.NONE
+            },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .mgaideSheetContentInset()
                     .verticalScroll(rememberScrollState())
-                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                    // 底距照参考项目 SheetBottomInset：手机 = 状态栏 + 60dp，平板 = 16dp
+                    .sheetContentBottomInset(isTablet = isTabletSheet)
+                    .onSizeChanged { backgroundSheetHeightPx = it.height.toFloat() },
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                Spacer(Modifier.height(sheetTopInset))
+                BackgroundStyleGrid(
+                    styles = WidgetStyleStore.BackgroundMode.entries,
+                    currentStyle = draftStyle.backgroundMode,
+                    label = { backgroundModeLabel(it) },
+                    onPick = { mode -> draftStyle = draftStyle.copy(backgroundMode = mode) },
+                    preview = { mode, modifier ->
+                        WidgetPreviewBackground(
+                            widgetKey = WidgetStyleStore.KEY_PLAYER,
+                            cover = cover,
+                            dark = draftDark,
+                            backgroundMode = mode,
+                            modifier = modifier,
+                        )
+                    },
+                )
+            }
+        }
+
+        // ② 自定义面板（连底弹窗）：剩下的外观项（深浅模式 / 字号）放在一张卡里
+        MgaideBlurBottomSheet(
+            show = activeSheet == CustomizeSheet.CUSTOMIZE,
+            title = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
+            backdrop = null,
+            startAction = {
+                SheetGlassIconButton(
+                    onClick = { activeSheet = CustomizeSheet.NONE },
+                    icon = MgaideIcons.Close,
+                    contentDescription = tr("关闭", ja = "閉じる", en = "Close", hk = "關閉"),
+                )
+            },
+            onDismissRequest = {
+                if (activeSheet == CustomizeSheet.CUSTOMIZE) activeSheet = CustomizeSheet.NONE
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    // 底距照参考项目 SheetBottomInset：手机 = 状态栏 + 60dp，平板 = 16dp
+                    .sheetContentBottomInset(isTablet = isTabletSheet)
+                    .onSizeChanged { customizeSheetHeightPx = it.height.toFloat() }
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Spacer(Modifier.height(sheetTopInset))
                 Card(
                     cornerRadius = 20.dp,
                     modifier = Modifier.fillMaxWidth(),

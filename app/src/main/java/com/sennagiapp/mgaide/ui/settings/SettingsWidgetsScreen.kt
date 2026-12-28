@@ -5,10 +5,13 @@ import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -48,7 +52,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -68,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sennagiapp.mgaide.ui.components.LocalSecondaryPageBackdrop
 import com.sennagiapp.mgaide.ui.components.MgGlassDropdownPreference
+import com.sennagiapp.mgaide.ui.home.MineWidgetAddButtonCorner
 import com.sennagiapp.mgaide.ui.i18n.tr
 import com.sennagiapp.mgaide.widget.MusicWidgetCore
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
@@ -80,13 +84,16 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import top.yukonga.miuix.kmp.basic.Button
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.MiuixIndication
+import top.yukonga.miuix.kmp.utils.pressable
 
 // ── 页面几何：1:1 对齐 Nexio 课程表小组件引导页（WidgetIntroScreen.kt） ──
 
@@ -118,8 +125,16 @@ private val WidgetIntroBottomSpacer = 120.dp
 private const val XIAOMI_PAGE_COMPACT = 0
 private const val XIAOMI_PAGE_WIDE = 1
 
+/** 首次进入的自动切页提示：等页面入场落定后开始 / 单程时长 / 在下一页停留时长 */
+private const val WidgetIntroSwipeHintStartDelayMillis = 500L
+private const val WidgetIntroSwipeHintMillis = 520
+private const val WidgetIntroSwipeHintHoldMillis = 700L
+
 /** 预览种类：决定尺寸与内容版式（安卓手机 4×2 / 大屏 Pad 2×1 / 小米 2×2 / 小米 4×2） */
 private enum class WidgetPreviewKind { WIDE_4X2, PAD_2X1, XIAOMI_2X2, XIAOMI_4X2 }
+
+/** 小组件字号档位（80%–140%，步进 5%）：安卓页与小米页共用同一套档位 */
+private val WidgetTextScaleLabels = listOf("80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%")
 
 /**
  * 设置 → 小组件 → 桌面小组件（原有安卓小组件）。
@@ -175,7 +190,6 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
     var themeMode by remember(appearanceRevision) { mutableStateOf(baseStyle.themeMode) }
     var textScale by remember(appearanceRevision) { mutableStateOf(baseStyle.textScale) }
     var backgroundMode by remember(appearanceRevision) { mutableStateOf(baseStyle.backgroundMode) }
-    val textScaleLabels = listOf("80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%")
 
     // 外观落到磁盘并刷新桌面：改字号/深浅/背景/布局都走这里
     fun applyAppearance(
@@ -236,10 +250,10 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
                     en = "Make it yours",
                     hk = "外觀隨心調整",
                 ) to tr(
-                    "支持深浅模式与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
-                    ja = "ダーク／ライトと 3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
-                    en = "Supports color mode and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
-                    hk = "支援深淺模式與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
+                    "支持深浅模式与三档背景（模糊封面 / 取色流光 / 彩色流光），点下方「背景」「自定义」即可调整",
+                    ja = "ダーク／ライトと 3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。下の「背景」「カスタマイズ」から変更できます",
+                    en = "Supports color mode and three backgrounds (blurred cover / tone glow / colorful glow) — tap Background or Customize below to adjust",
+                    hk = "支援深淺模式與三檔背景（模糊封面 / 取色流光 / 彩色流光），點下方「背景」「自訂」即可調整",
                 ),
             )
         } else {
@@ -283,10 +297,10 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
                     en = "Make it yours",
                     hk = "外觀隨心調整",
                 ) to tr(
-                    "支持深浅模式、字号缩放与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
-                    ja = "ダーク／ライト、文字サイズ、3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
-                    en = "Supports color mode, text size and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
-                    hk = "支援深淺模式、字號縮放與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
+                    "支持深浅模式、字号缩放与三档背景（模糊封面 / 取色流光 / 彩色流光），点下方「背景」「自定义」即可调整",
+                    ja = "ダーク／ライト、文字サイズ、3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。下の「背景」「カスタマイズ」から変更できます",
+                    en = "Supports color mode, text size and three backgrounds (blurred cover / tone glow / colorful glow) — tap Background or Customize below to adjust",
+                    hk = "支援深淺模式、字號縮放與三檔背景（模糊封面 / 取色流光 / 彩色流光），點下方「背景」「自訂」即可調整",
                 ),
                 tr(
                     "适配桌面网格",
@@ -349,20 +363,13 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
                 WidgetSettingDropdownRow(
                     title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
                     summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
-                    valueText = textScaleLabels[
-                        (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, textScaleLabels.lastIndex)
+                    valueText = WidgetTextScaleLabels[
+                        (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, WidgetTextScaleLabels.lastIndex)
                     ],
-                    options = textScaleLabels.indices.map { i -> i to textScaleLabels[i] },
+                    options = WidgetTextScaleLabels.indices.map { i -> i to WidgetTextScaleLabels[i] },
                     onPick = { update(draft.copy(textScale = 0.8f + it * 0.05f)) },
                 )
             }
-            WidgetSettingDropdownRow(
-                title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
-                valueText = backgroundModeLabel(draft.backgroundMode),
-                options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
-                onPick = { update(draft.copy(backgroundMode = it)) },
-            )
         },
     ) { page, pageStyle, dark, modifier ->
         WidgetPreviewForKind(
@@ -382,7 +389,7 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
  *
  * 版式与安卓页同一套（[WidgetIntroPage]），差异按用户口径：
  *  - 小米有两个样式（2×2 / 4×2），预览区左右横滑切换、下方跑动胶囊指示器跟手（照抄 Nexio）；
- *  - 小米没有「小组件适应布局」选择器（不抄）；外观只有深浅模式与背景模式；
+ *  - 小米没有「小组件适应布局」选择器（不抄）；外观有深浅模式与字号（背景模式在浮层左钮「背景」面板里）；
  *  - 底部「添加到桌面」按当前预览页添加对应样式；权限不足时先跳 MIUI 权限编辑页
  *    （或应用详情页），回来后自动重试一次。
  */
@@ -454,16 +461,19 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER)
     }
     var themeMode by remember(appearanceRevision) { mutableStateOf(baseStyle.themeMode) }
+    var textScale by remember(appearanceRevision) { mutableStateOf(baseStyle.textScale) }
     var backgroundMode by remember(appearanceRevision) { mutableStateOf(baseStyle.backgroundMode) }
 
     // 外观落到磁盘并刷新桌面（与桌面小组件共享同一份外观设置）
     fun applyAppearance(
         theme: WidgetStyleStore.ThemeMode = themeMode,
+        scale: Float = textScale,
         bg: WidgetStyleStore.BackgroundMode = backgroundMode,
     ) {
         themeMode = theme
+        textScale = scale
         backgroundMode = bg
-        WidgetStyleStore.saveAppearanceToAll(context, theme, baseStyle.textScale, bg)
+        WidgetStyleStore.saveAppearanceToAll(context, theme, scale, bg)
         appearanceRevision++
         CoroutineScope(Dispatchers.IO).launch {
             MusicWidgetCore.refreshAll(context)
@@ -479,22 +489,12 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     }
     val previewTitle = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名")
     val previewArtist = artist ?: tr("未知艺术家", ja = "不明なアーティスト", en = "Unknown artist", hk = "未知藝術家")
-    // 小米小组件固定基准字号、不套适应布局留白：两页都用这份样式
-    val previewStyle = baseStyle.copy(textScale = 1f, layoutMode = 0)
+    // 小米小组件不套适应布局留白（layoutMode 固定 0）；字号与安卓页同源，跟随「字号」设置
+    val previewStyle = baseStyle.copy(layoutMode = 0)
 
-    val features = remember {
+    // 下方文案只介绍当前预览的样式（2×2 / 4×2 各一条），其余通用文案已按用户要求删掉
+    val features = if (pagerState.currentPage == XIAOMI_PAGE_COMPACT) {
         listOf(
-            tr(
-                "2×2 与 4×2 两种样式",
-                ja = "2×2 と 4×2 の 2 スタイル",
-                en = "Two styles: 2×2 and 4×2",
-                hk = "2×2 與 4×2 兩種樣式",
-            ) to tr(
-                "左右滑动上方预览即可切换：2×2 方形卡片紧凑省位，4×2 横向卡片信息更全",
-                ja = "上のプレビューを左右にスワイプして切り替え。2×2 は省スペースな正方形、4×2 は情報量の多い横長カードです",
-                en = "Swipe the preview above to switch: the 2×2 square card is compact, the 4×2 wide card shows more",
-                hk = "左右滑動上方預覽即可切換：2×2 方形卡片緊湊慳位，4×2 橫向卡片資訊更齊",
-            ),
             tr(
                 "2×2 播放控件",
                 ja = "2×2 再生コントロール",
@@ -506,6 +506,9 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 en = "Small artwork, title / artist and controls, with a cast button at top right — laid out like the Xiaomi Control Center music card",
                 hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，右上角妙播按鈕，版式對齊小米控制中心音樂卡",
             ),
+        )
+    } else {
+        listOf(
             tr(
                 "4×2 播放控件",
                 ja = "4×2 再生コントロール",
@@ -516,28 +519,6 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 ja = "ジャケット・曲名・再生状態・再生コントロール一式と右上のキャストボタン。Android 4×2 と同じレイアウト",
                 en = "Artwork, title, playback state and full controls, plus the top-right cast button — same layout as the Android 4×2 widget",
                 hk = "封面、歌名、播放狀態與完整播放控制，右上角妙播按鈕，與安卓 4×2 同款版式",
-            ),
-            tr(
-                "外观随心调整",
-                ja = "外観を自由に調整",
-                en = "Make it yours",
-                hk = "外觀隨心調整",
-            ) to tr(
-                "支持深浅模式与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
-                ja = "ダーク／ライトと 3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
-                en = "Supports color mode and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
-                hk = "支援深淺模式與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
-            ),
-            tr(
-                "一键添加到小米桌面",
-                ja = "Xiaomi ホームにワンタップで追加",
-                en = "One-tap add to Xiaomi Home",
-                hk = "一鍵添加到小米桌面",
-            ) to tr(
-                "点下方「添加到桌面」即可添加当前预览的样式，背景与已添加的小组件实时同步",
-                ja = "下の「ホーム画面に追加」で表示中のスタイルを追加。背景は追加済みのウィジェットとリアルタイムに同期します",
-                en = "Tap Add to home screen below to add the style you're previewing — its background stays in sync with your widgets",
-                hk = "點下方「添加到桌面」即可添加目前預覽的樣式，背景與已加入的小組件即時同步",
             ),
         )
     }
@@ -552,7 +533,7 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         onAddToHome = { addWidget(compact = pagerState.currentPage == XIAOMI_PAGE_COMPACT) },
         features = features,
         onApplyStyle = { applied ->
-            applyAppearance(theme = applied.themeMode, bg = applied.backgroundMode)
+            applyAppearance(theme = applied.themeMode, scale = applied.textScale, bg = applied.backgroundMode)
         },
         customizeContent = { draft, update ->
             WidgetSettingDropdownRow(
@@ -563,11 +544,13 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 onPick = { update(draft.copy(themeMode = it)) },
             )
             WidgetSettingDropdownRow(
-                title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
-                valueText = backgroundModeLabel(draft.backgroundMode),
-                options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
-                onPick = { update(draft.copy(backgroundMode = it)) },
+                title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
+                summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
+                valueText = WidgetTextScaleLabels[
+                    (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, WidgetTextScaleLabels.lastIndex)
+                ],
+                options = WidgetTextScaleLabels.indices.map { i -> i to WidgetTextScaleLabels[i] },
+                onPick = { update(draft.copy(textScale = 0.8f + it * 0.05f)) },
             )
         },
     ) { page, pageStyle, dark, modifier ->
@@ -653,7 +636,8 @@ private fun widgetPreviewSize(kind: WidgetPreviewKind, previewWidth: Dp, preview
  *
  * 自上而下：居中预览卡（横向翻页 + 3D 翻转 + 边缘模糊）→ 跑动胶囊指示器 → 「自定义」胶囊 →
  * 「–」前缀特性列表 →（可选）底部白色选择卡 → 列表底部 120dp 留白；
- * 页面最底部固定一颗实色、无柔性反馈的「添加到桌面」按钮。
+ * 页面最底部固定「添加到桌面」按钮（与小组件弹窗的「添加到组件」同款：squircle 实色 + 柔性反馈）。
+ * 多页时首次进入会自动来回切一次页，暗示可以左右滑动（只提示一次，标记持久化在 [WidgetStyleStore]）。
  * 点「自定义」进入 Nexio 同款全屏自定义浮层（小部件移到屏幕中央 + 压屏 + 取消/应用）。
  */
 @Composable
@@ -683,6 +667,25 @@ private fun WidgetIntroPage(
     // 浮层已将小部件送回原位但尚未移除，此时放行页面内的预览
     var customizeSettled by remember { mutableStateOf(false) }
 
+    // 首次进入（仅多页时）：预览自动切到下一页再切回来，暗示可以左右滑动；只提示一次
+    LaunchedEffect(pageCount) {
+        if (pageCount <= 1) return@LaunchedEffect
+        if (WidgetStyleStore.isIntroSwipeHintShown(context)) return@LaunchedEffect
+        delay(WidgetIntroSwipeHintStartDelayMillis)
+        // 等页面落定期间用户已经自己滑走了，就不再打扰
+        if (pagerState.currentPage != 0 || pagerState.isScrollInProgress) return@LaunchedEffect
+        WidgetStyleStore.markIntroSwipeHintShown(context)
+        pagerState.animateScrollToPage(
+            page = 1,
+            animationSpec = tween(WidgetIntroSwipeHintMillis, easing = FastOutSlowInEasing),
+        )
+        delay(WidgetIntroSwipeHintHoldMillis)
+        pagerState.animateScrollToPage(
+            page = 0,
+            animationSpec = tween(WidgetIntroSwipeHintMillis, easing = FastOutSlowInEasing),
+        )
+    }
+
     Box(Modifier.fillMaxSize()) {
         SettingsSecondaryPage(
             title = title,
@@ -694,27 +697,36 @@ private fun WidgetIntroPage(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(
-                            start = horizontalPadding + 16.dp,
-                            end = horizontalPadding + 16.dp,
-                            bottom = 20.dp,
-                        ),
+                        .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
                 ) {
-                    // 实色按钮、无柔性反馈：不套 pressable/SinkFeedback，indication = null
-                    Button(
-                        onClick = onAddToHome,
+                    // 设计对齐小组件弹窗的「添加到组件」：56dp 高、squircle 16dp 圆角实色底 + 柔性反馈
+                    val addInteraction = remember { MutableInteractionSource() }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp),
-                        colors = ButtonDefaults.buttonColorsPrimary(),
-                        cornerRadius = 25.dp,
-                        indication = null,
+                            .height(56.dp)
+                            .squircleClip(MineWidgetAddButtonCorner)
+                            .squircleBackground(
+                                color = MiuixTheme.colorScheme.primary,
+                                cornerRadius = MineWidgetAddButtonCorner,
+                            )
+                            .pressable(
+                                interactionSource = addInteraction,
+                                indication = MiuixIndication(MiuixTheme.colorScheme.onPrimary),
+                            )
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = onAddToHome,
+                            ),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text = tr("添加到桌面", ja = "ホーム画面に追加", en = "Add to home screen", hk = "添加到桌面"),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MiuixTheme.colorScheme.onPrimary,
                         )
                     }
                 }
@@ -1009,7 +1021,8 @@ private fun themeModeLabel(mode: WidgetStyleStore.ThemeMode): String = when (mod
     WidgetStyleStore.ThemeMode.LIGHT -> widgetLabel("浅色", "ライト", "Light", "淺色")
 }
 
-private fun backgroundModeLabel(mode: WidgetStyleStore.BackgroundMode): String = when (mode) {
+/** 背景档位名（背景面板网格卡下文字；文案与播放界面「背景」弹窗一致）。 */
+internal fun backgroundModeLabel(mode: WidgetStyleStore.BackgroundMode): String = when (mode) {
     WidgetStyleStore.BackgroundMode.FOLLOW_COVER -> widgetLabel("模糊封面", "ぼかしカバー", "Blurred cover", "模糊封面")
     WidgetStyleStore.BackgroundMode.TONE_FLOW -> widgetLabel("取色流光", "取色流光", "Tone glow", "取色流光")
     WidgetStyleStore.BackgroundMode.COLOR_FLOW -> widgetLabel("彩色流光", "カラフル流光", "Colorful glow", "彩色流光")

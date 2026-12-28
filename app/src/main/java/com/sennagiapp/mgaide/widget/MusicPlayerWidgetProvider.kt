@@ -179,8 +179,7 @@ internal object MusicWidgetCore {
      * 按启动器回报的候选尺寸逐个渲染，交给桌面按实际大小挑。
      *
      * 小米桌面 4×2 小组件也走这里：同一份布局、同一套背景合成（模糊封面 / 取色流光 /
-     * 彩色流光）与深浅色板，只是 [applyTextScale] / [applyLayoutPadding] 关掉，
-     * 不套字号缩放与适应布局留白。
+     * 彩色流光）与深浅色板，[applyLayoutPadding] 关掉，不套适应布局留白（字号缩放照常生效）。
      */
     fun renderForId(
         context: Context,
@@ -280,7 +279,7 @@ internal object MusicWidgetCore {
         )
         views.setTextColor(R.id.widget_title, palette.title)
         views.setTextColor(R.id.widget_state_label, palette.state)
-        // DIP 单位 = 不吃系统字体缩放；字号随自定义倍率联动（小米 4×2 关闭倍率，固定基准字号）
+        // DIP 单位 = 不吃系统字体缩放；字号随自定义倍率联动（小米 4×2 同样吃倍率）
         val textScale = if (applyTextScale) style.textScale else 1f
         views.setTextViewTextSize(
             R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f * textScale,

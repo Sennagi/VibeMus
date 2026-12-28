@@ -114,7 +114,7 @@ internal fun WidgetPreview(
  * （13dp 内边距、左上 40dp 圆角封面、右上 28dp 妙播按钮、底对齐歌名 15sp + 艺术家 12sp、
  * 28 / 34 / 28dp 播放控制行），背景走同一份 [composeWidgetBackground] 合成与圆角口径。
  *
- * 小米 2×2 固定基准字号、不套适应布局留白，所以这里不接收 textScale / layoutMode。
+ * 小米 2×2 不套适应布局留白，字号随「字号」设置缩放（基准 15sp / 12sp × style.textScale，与 4×2 同口径）。
  */
 @Composable
 internal fun XiaomiCompactWidgetPreview(
@@ -140,6 +140,7 @@ internal fun XiaomiCompactWidgetPreview(
         )
         XiaomiCompactPreviewBody(
             palette = palette,
+            textScale = style.textScale,
             title = title,
             artist = artist,
             isPlaying = isPlaying,
@@ -148,9 +149,12 @@ internal fun XiaomiCompactWidgetPreview(
     }
 }
 
-/** 预览背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。 */
+/**
+ * 预览背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。
+ * 背景档位显式传入（不读磁盘），供「背景」面板三档卡片同屏预览。
+ */
 @Composable
-private fun WidgetPreviewBackground(
+internal fun WidgetPreviewBackground(
     widgetKey: String,
     cover: ImageBitmap?,
     dark: Boolean,
@@ -170,6 +174,7 @@ private fun WidgetPreviewBackground(
                     wDp = wDp,
                     hDp = hDp,
                     dark = dark,
+                    mode = backgroundMode,
                 ).asImageBitmap()
             }
         }
@@ -197,6 +202,7 @@ private fun WidgetPreviewBackground(
 @Composable
 private fun XiaomiCompactPreviewBody(
     palette: com.sennagiapp.mgaide.widget.WidgetPalette,
+    textScale: Float,
     title: String,
     artist: String,
     isPlaying: Boolean,
@@ -235,7 +241,7 @@ private fun XiaomiCompactPreviewBody(
             Text(
                 text = title,
                 color = Color(palette.title),
-                fontSize = 15.sp,
+                fontSize = (15f * textScale).sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -243,7 +249,7 @@ private fun XiaomiCompactPreviewBody(
             Text(
                 text = artist,
                 color = Color(palette.state),
-                fontSize = 12.sp,
+                fontSize = (12f * textScale).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),

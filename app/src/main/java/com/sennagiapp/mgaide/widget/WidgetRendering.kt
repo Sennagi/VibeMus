@@ -175,6 +175,8 @@ internal fun widgetCornerDp(compact: Boolean = false): Float = when {
  *
  * @param key WidgetStyleStore 的种类槽位（player/lyrics/quick）
  * @param cover 播放封面；无壁纸时作为模糊底图
+ * @param mode 背景档位；null = 读该槽位当前保存的档位（桌面端渲染走默认）。
+ *   设置页「背景」面板的三档预览卡片要同时烘三张不同档位，所以显式传入。
  */
 internal fun composeWidgetBackground(
     context: Context,
@@ -183,6 +185,7 @@ internal fun composeWidgetBackground(
     wDp: Int,
     hDp: Int,
     dark: Boolean,
+    mode: WidgetStyleStore.BackgroundMode? = null,
 ): Bitmap {
     val density = context.resources.displayMetrics.density
     val w0 = (wDp * density).coerceAtLeast(64f)
@@ -199,9 +202,9 @@ internal fun composeWidgetBackground(
     // - 模糊封面 = 现有封面盒式模糊 + 可读性薄膜（播放页 BlurredArtworkBackground 自带压暗/提亮）；
     // - 取色流光 = 播放页 FlowingBackground：取色纵向渐变底 + AGSL 色团（同公式 CPU 烘焙一帧，无额外薄膜）；
     // - 彩色流光 = 播放页 DynamicFlowBackground：同一管线生成一帧 + 顶/底 scrim（无额外薄膜）。
-    val mode = WidgetStyleStore.loadStyle(context, key).backgroundMode
+    val resolvedMode = mode ?: WidgetStyleStore.loadStyle(context, key).backgroundMode
     val dst = RectF(0f, 0f, wPx.toFloat(), hPx.toFloat())
-    when (mode) {
+    when (resolvedMode) {
         WidgetStyleStore.BackgroundMode.FOLLOW_COVER -> {
             val fill = blurredCoverOrSolid(cover, dark)
             val scale = max(wPx.toFloat() / fill.width, hPx.toFloat() / fill.height)

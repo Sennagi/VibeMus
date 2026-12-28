@@ -7,4 +7,9 @@
     <dimen name="widget_xiaomi_compact_inset">13dp</dimen>
     <dimen name="widget_xiaomi_compact_cover_size">40dp</dimen>
     <dimen name="widget_xiaomi_compact_cover_corner">10dp</dimen>
+    <!-- 小米 2×1 播放条（标题版 / 封面版）：水平 14dp、垂直 8dp 内边距；圆形按钮 36dp（8dp 内边距 → 20dp 图标） -->
+    <dimen name="widget_xiaomi_bar_padding_h">14dp</dimen>
+    <dimen name="widget_xiaomi_bar_padding_v">8dp</dimen>
+    <dimen name="widget_xiaomi_bar_button_size">36dp</dimen>
+    <dimen name="widget_xiaomi_bar_button_padding">8dp</dimen>
 </resources>

@@ -76,6 +76,7 @@ import com.sennagiapp.mgaide.ui.i18n.tr
 import com.sennagiapp.mgaide.widget.MusicWidgetCore
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
 import com.sennagiapp.mgaide.widget.XiaomiWidgetPinResult
+import com.sennagiapp.mgaide.widget.XiaomiWidgetVariant
 import com.sennagiapp.mgaide.widget.requestNativeWidgetPin
 import com.sennagiapp.mgaide.widget.requestXiaomiWidget
 import com.sennagiapp.mgaide.widget.widgetAppDetailsIntent
@@ -121,17 +122,19 @@ private val WidgetIntroFeatureInset = 18.dp
 /** 列表底部留白：给固定底部的「添加到桌面」按钮让位（Nexio 同款 120dp） */
 private val WidgetIntroBottomSpacer = 120.dp
 
-/** 小米小组件页的两页：0 = 2×2，1 = 4×2 */
+/** 小米小组件页的四页：0 = 2×2，1 = 4×2，2 = 2×1 标题版，3 = 2×1 封面版 */
 private const val XIAOMI_PAGE_COMPACT = 0
 private const val XIAOMI_PAGE_WIDE = 1
+private const val XIAOMI_PAGE_BAR_TITLE = 2
+private const val XIAOMI_PAGE_BAR_COVER = 3
 
 /** 首次进入的自动切页提示：等页面入场落定后开始 / 单程时长 / 在下一页停留时长 */
 private const val WidgetIntroSwipeHintStartDelayMillis = 500L
 private const val WidgetIntroSwipeHintMillis = 520
 private const val WidgetIntroSwipeHintHoldMillis = 700L
 
-/** 预览种类：决定尺寸与内容版式（安卓手机 4×2 / 大屏 Pad 2×1 / 小米 2×2 / 小米 4×2） */
-private enum class WidgetPreviewKind { WIDE_4X2, PAD_2X1, XIAOMI_2X2, XIAOMI_4X2 }
+/** 预览种类：决定尺寸与内容版式（安卓手机 4×2 / 大屏 Pad 2×1 / 小米 2×2 / 小米 4×2 / 小米 2×1 标题版 / 小米 2×1 封面版） */
+private enum class WidgetPreviewKind { WIDE_4X2, PAD_2X1, XIAOMI_2X2, XIAOMI_4X2, XIAOMI_BAR_TITLE, XIAOMI_BAR_COVER }
 
 /** 小组件字号档位（80%–140%，步进 5%）：安卓页与小米页共用同一套档位 */
 private val WidgetTextScaleLabels = listOf("80%", "85%", "90%", "95%", "100%", "105%", "110%", "115%", "120%", "125%", "130%", "135%", "140%")
@@ -388,7 +391,7 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
  * 设置 → 小组件 → 小米小组件。
  *
  * 版式与安卓页同一套（[WidgetIntroPage]），差异按用户口径：
- *  - 小米有两个样式（2×2 / 4×2），预览区左右横滑切换、下方跑动胶囊指示器跟手（照抄 Nexio）；
+ *  - 小米有四个样式（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版），预览区左右横滑切换、下方跑动胶囊指示器跟手（照抄 Nexio）；
  *  - 小米没有「小组件适应布局」选择器（不抄）；外观有深浅模式与字号（背景模式在浮层左钮「背景」面板里）；
  *  - 底部「添加到桌面」按当前预览页添加对应样式；权限不足时先跳 MIUI 权限编辑页
  *    （或应用详情页），回来后自动重试一次。
@@ -396,7 +399,7 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
 @Composable
 internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    var pendingCompact by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var pendingVariantName by rememberSaveable { mutableStateOf<String?>(null) }
     fun showRequestResult(result: XiaomiWidgetPinResult) {
         val message = when (result) {
             XiaomiWidgetPinResult.REQUESTED -> return
@@ -417,17 +420,19 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     }
     val permissionEditor = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         // 权限编辑页改完不一定返回 RESULT_OK，回来后直接重试一次。
-        val compact = pendingCompact ?: return@rememberLauncherForActivityResult
-        pendingCompact = null
-        showRequestResult(requestXiaomiWidget(context, compact))
+        val variant = pendingVariantName
+            ?.let { name -> XiaomiWidgetVariant.entries.firstOrNull { it.name == name } }
+            ?: return@rememberLauncherForActivityResult
+        pendingVariantName = null
+        showRequestResult(requestXiaomiWidget(context, variant))
     }
-    fun addWidget(compact: Boolean) {
-        val result = requestXiaomiWidget(context, compact)
+    fun addWidget(variant: XiaomiWidgetVariant) {
+        val result = requestXiaomiWidget(context, variant)
         if (result != XiaomiWidgetPinResult.SHORTCUT_PERMISSION_REQUIRED) {
             showRequestResult(result)
             return
         }
-        pendingCompact = compact
+        pendingVariantName = variant.name
         for (intent in listOf(xiaomiWidgetPermissionIntent(context), widgetAppDetailsIntent(context))) {
             try {
                 permissionEditor.launch(intent)
@@ -448,11 +453,18 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 // 部分小米版本限制访问权限编辑页
             }
         }
-        pendingCompact = null
+        pendingVariantName = null
         showRequestResult(result)
     }
 
-    val kinds = remember { listOf(WidgetPreviewKind.XIAOMI_2X2, WidgetPreviewKind.XIAOMI_4X2) }
+    val kinds = remember {
+        listOf(
+            WidgetPreviewKind.XIAOMI_2X2,
+            WidgetPreviewKind.XIAOMI_4X2,
+            WidgetPreviewKind.XIAOMI_BAR_TITLE,
+            WidgetPreviewKind.XIAOMI_BAR_COVER,
+        )
+    }
     val pagerState = rememberPagerState(pageCount = { kinds.size })
 
     // 外观变更计数：改档后自增，逼预览重读
@@ -492,9 +504,9 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     // 小米小组件不套适应布局留白（layoutMode 固定 0）；字号与安卓页同源，跟随「字号」设置
     val previewStyle = baseStyle.copy(layoutMode = 0)
 
-    // 下方文案只介绍当前预览的样式（2×2 / 4×2 各一条），其余通用文案已按用户要求删掉
-    val features = if (pagerState.currentPage == XIAOMI_PAGE_COMPACT) {
-        listOf(
+    // 下方文案只介绍当前预览的样式（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版各一条），其余通用文案已按用户要求删掉
+    val features = when (pagerState.currentPage) {
+        XIAOMI_PAGE_COMPACT -> listOf(
             tr(
                 "2×2 播放控件",
                 ja = "2×2 再生コントロール",
@@ -507,8 +519,7 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，右上角妙播按鈕，版式對齊小米控制中心音樂卡",
             ),
         )
-    } else {
-        listOf(
+        XIAOMI_PAGE_WIDE -> listOf(
             tr(
                 "4×2 播放控件",
                 ja = "4×2 再生コントロール",
@@ -521,6 +532,32 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                 hk = "封面、歌名、播放狀態與完整播放控制，右上角妙播按鈕，與安卓 4×2 同款版式",
             ),
         )
+        XIAOMI_PAGE_BAR_TITLE -> listOf(
+            tr(
+                "2×1 播放控件",
+                ja = "2×1 再生コントロール",
+                en = "2×1 player",
+                hk = "2×1 播放控件",
+            ) to tr(
+                "左侧歌名 / 艺术家，右侧圆形播放 / 暂停按钮，点卡片打开 VibeMus",
+                ja = "左に曲名・アーティスト、右に丸い再生／一時停止ボタン。カードをタップすると VibeMus が開きます",
+                en = "Title / artist on the left, round play / pause button on the right — tap the card to open VibeMus",
+                hk = "左側歌名 / 藝術家，右側圓形播放 / 暫停按鈕，點卡片開啟 VibeMus",
+            ),
+        )
+        else -> listOf(
+            tr(
+                "2×1 封面播放控件",
+                ja = "2×1 ジャケット付き再生コントロール",
+                en = "2×1 cover player",
+                hk = "2×1 封面播放控件",
+            ) to tr(
+                "左侧圆角专辑封面，依次为播放 / 暂停按钮与最右侧下一首按钮，点封面打开 VibeMus",
+                ja = "左に角丸ジャケット、その右に再生／一時停止ボタン、右端に次へボタン。ジャケットをタップすると VibeMus が開きます",
+                en = "Rounded artwork on the left, followed by play / pause and a next button at the far right — tap the artwork to open VibeMus",
+                hk = "左側圓角專輯封面，依次為播放 / 暫停按鈕與最右側下一首按鈕，點封面開啟 VibeMus",
+            ),
+        )
     }
 
     WidgetIntroPage(
@@ -530,7 +567,9 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         kinds = kinds,
         style = previewStyle,
         cover = cover,
-        onAddToHome = { addWidget(compact = pagerState.currentPage == XIAOMI_PAGE_COMPACT) },
+        onAddToHome = {
+            kinds.getOrNull(pagerState.currentPage)?.let { addWidget(it.toXiaomiVariant()) }
+        },
         features = features,
         onApplyStyle = { applied ->
             applyAppearance(theme = applied.themeMode, scale = applied.textScale, bg = applied.backgroundMode)
@@ -621,14 +660,43 @@ private fun WidgetPreviewForKind(
             cover = cover,
             modifier = modifier,
         )
+        WidgetPreviewKind.XIAOMI_BAR_TITLE -> XiaomiBarTitleWidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            title = title,
+            artist = artist,
+            isPlaying = true,
+            cover = cover,
+            modifier = modifier,
+        )
+        WidgetPreviewKind.XIAOMI_BAR_COVER -> XiaomiBarCoverWidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            isPlaying = true,
+            cover = cover,
+            modifier = modifier,
+        )
     }
 }
 
-/** 预览尺寸：4×2 用槽位宽高；Pad 2×1 是 0.58 倍宽的横条；小米 2×2 正方形边长 = 4×2 槽位高度。 */
+/** 预览尺寸：4×2 用槽位宽高；Pad 2×1 是 0.58 倍宽的横条；小米 2×2 正方形边长 = 4×2 槽位高度；小米 2×1 按桌面实测尺寸（约 145×57dp，宽取 4×2 的 0.43 倍、高按 2.54 比例换算），保证预览内版式与桌面逐像素一致。 */
 private fun widgetPreviewSize(kind: WidgetPreviewKind, previewWidth: Dp, previewHeight: Dp): DpSize = when (kind) {
     WidgetPreviewKind.WIDE_4X2, WidgetPreviewKind.XIAOMI_4X2 -> DpSize(previewWidth, previewHeight)
     WidgetPreviewKind.PAD_2X1 -> DpSize(previewWidth * 0.58f, previewWidth * 0.58f / 2f)
     WidgetPreviewKind.XIAOMI_2X2 -> DpSize(previewHeight, previewHeight)
+    WidgetPreviewKind.XIAOMI_BAR_TITLE, WidgetPreviewKind.XIAOMI_BAR_COVER ->
+        DpSize(previewWidth * 0.43f, previewWidth * 0.43f / 2.54f)
+}
+
+/** 小米小组件页的预览种类 → 对应的桌面 provider 变体。 */
+private fun WidgetPreviewKind.toXiaomiVariant(): XiaomiWidgetVariant = when (this) {
+    WidgetPreviewKind.XIAOMI_2X2 -> XiaomiWidgetVariant.COMPACT
+    WidgetPreviewKind.XIAOMI_4X2 -> XiaomiWidgetVariant.WIDE
+    WidgetPreviewKind.XIAOMI_BAR_TITLE -> XiaomiWidgetVariant.BAR_TITLE
+    WidgetPreviewKind.XIAOMI_BAR_COVER -> XiaomiWidgetVariant.BAR_COVER
+    else -> error("Not a Xiaomi widget preview: $this")
 }
 
 /**

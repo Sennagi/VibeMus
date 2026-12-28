@@ -45,9 +45,8 @@ private data class PendingXiaomiWidgetPin(val existingIds: IntArray, val expires
 
 private val pendingXiaomiWidgetPins = mutableMapOf<XiaomiWidgetVariant, PendingXiaomiWidgetPin>()
 
-/** 设置页「添加小米小组件」入口：compact = true 加 2×2，false 加 4×2。 */
-internal fun requestXiaomiWidget(context: Context, compact: Boolean): XiaomiWidgetPinResult {
-    val xiaomiVariant = if (compact) XiaomiWidgetVariant.COMPACT else XiaomiWidgetVariant.WIDE
+/** 设置页「添加到桌面」入口：按当前预览的样式（[XiaomiWidgetVariant]）添加对应小米小组件。 */
+internal fun requestXiaomiWidget(context: Context, xiaomiVariant: XiaomiWidgetVariant): XiaomiWidgetPinResult {
     val provider = ComponentName(context, xiaomiVariant.provider)
     val install = Intent(XIAOMI_INSTALL_WIDGET).setClassName(XIAOMI_HOME, XIAOMI_INSTALL_WIDGET_RECEIVER)
         .putExtra("miui.intent.extra.provider_component_name", provider)
@@ -85,8 +84,8 @@ internal fun requestXiaomiWidget(context: Context, compact: Boolean): XiaomiWidg
                 }
             }
         } else {
-            // 非小米桌面：回落系统标准的一键添加（钉原有安卓小组件）。
-            if (requestNativeWidgetPin(context, compact)) XiaomiWidgetPinResult.REQUESTED
+            // 非小米桌面：回落系统标准的一键添加（钉原有安卓小组件；2×1 与 2×2 都回落 Pad 2×1）。
+            if (requestNativeWidgetPin(context, xiaomiVariant.compact)) XiaomiWidgetPinResult.REQUESTED
             else XiaomiWidgetPinResult.UNAVAILABLE
         }
     } catch (_: SecurityException) {

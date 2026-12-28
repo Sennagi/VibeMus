@@ -152,6 +152,38 @@
             <meta-data android:name="miuiWidget" android:value="true" />
             <meta-data android:name="miuiAutoScale" android:value="false" />
         </receiver>
+
+        <!-- 小米桌面专属小组件（2×1 标题版）：参照小米 2×1 音乐小部件 -->
+        <receiver
+            android:name=".widget.XiaomiBarTitlePlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_xiaomi_bar_title_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_playback_widget_bar_title_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiAutoScale" android:value="false" />
+        </receiver>
+
+        <!-- 小米桌面专属小组件（2×1 封面版）：封面 + 播放/暂停 + 下一首 -->
+        <receiver
+            android:name=".widget.XiaomiBarCoverPlaybackWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_xiaomi_bar_cover_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="miui.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/xiaomi_playback_widget_bar_cover_info" />
+            <meta-data android:name="miuiWidget" android:value="true" />
+            <meta-data android:name="miuiAutoScale" android:value="false" />
+        </receiver>
     </application>
 
 </manifest>

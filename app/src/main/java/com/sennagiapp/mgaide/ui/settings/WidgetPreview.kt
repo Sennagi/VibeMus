@@ -150,6 +150,145 @@ internal fun XiaomiCompactWidgetPreview(
 }
 
 /**
+ * 小米小组件 2×1 标题版实拍预览：与桌面端 `widget_xiaomi_player_bar_title.xml` 同一套版式
+ * （14dp / 8dp 内边距、左侧歌名 15sp + 艺术家 12sp、右侧 36dp 圆形播放暂停钮），
+ * 背景走同一份 [composeWidgetBackground] 合成与圆角口径，字号随 style.textScale 缩放。
+ */
+@Composable
+internal fun XiaomiBarTitleWidgetPreview(
+    widgetKey: String,
+    style: WidgetStyleStore.Style,
+    dark: Boolean,
+    title: String,
+    artist: String,
+    isPlaying: Boolean,
+    cover: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = widgetPalette(dark)
+    val textScale = style.textScale
+    Box(modifier.clip(RoundedCornerShape(widgetCornerDp(compact = true).dp))) {
+        WidgetPreviewBackground(
+            widgetKey = widgetKey,
+            cover = cover,
+            dark = dark,
+            backgroundMode = style.backgroundMode,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = Color(palette.title),
+                    fontSize = (15f * textScale).sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = artist,
+                    color = Color(palette.state),
+                    fontSize = (12f * textScale).sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Spacer(Modifier.size(10.dp))
+            XiaomiBarCircleButton(
+                palette = palette,
+                iconRes = if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+            )
+        }
+    }
+}
+
+/**
+ * 小米小组件 2×1 封面版实拍预览：与桌面端 `widget_xiaomi_player_bar_cover.xml` 同一套版式
+ * （左侧 40dp 圆角封面 + 9dp 间距 + 34dp 播放暂停图标 + 弹性空白 + 最右侧 34dp 下一首图标；
+ * 图标不套圆底，与 2×2 播放控制行同款）。
+ */
+@Composable
+internal fun XiaomiBarCoverWidgetPreview(
+    widgetKey: String,
+    style: WidgetStyleStore.Style,
+    dark: Boolean,
+    isPlaying: Boolean,
+    cover: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = widgetPalette(dark)
+    Box(modifier.clip(RoundedCornerShape(widgetCornerDp(compact = true).dp))) {
+        WidgetPreviewBackground(
+            widgetKey = widgetKey,
+            cover = cover,
+            dark = dark,
+            backgroundMode = style.backgroundMode,
+            modifier = Modifier.fillMaxSize(),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            ) {
+                if (cover != null) {
+                    Image(
+                        bitmap = cover,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.mg_ic_album_placeholder),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                }
+            }
+            Spacer(Modifier.size(9.dp))
+            PreviewIcon(
+                if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+                palette.iconTint,
+                34.dp,
+            )
+            Spacer(Modifier.weight(1f))
+            PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, 34.dp)
+        }
+    }
+}
+
+/** 2×1 播放条圆形按钮预览：36dp 圆片底（深 12% 白 / 浅 8% 墨）+ 20dp 图标，与桌面端同款。 */
+@Composable
+private fun XiaomiBarCircleButton(
+    palette: com.sennagiapp.mgaide.widget.WidgetPalette,
+    iconRes: Int,
+) {
+    val circleColor = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x141A1A1A)
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(circleColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        PreviewIcon(iconRes, palette.iconTint, 20.dp)
+    }
+}
+
+/**
  * 预览背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。
  * 背景档位显式传入（不读磁盘），供「背景」面板三档卡片同屏预览。
  */

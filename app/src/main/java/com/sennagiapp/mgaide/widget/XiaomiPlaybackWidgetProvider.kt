@@ -25,7 +25,7 @@ import com.sennagiapp.mgaide.R
 import kotlin.math.roundToInt
 
 /**
- * 小米桌面专属小组件（2×2 / 4×2）。
+ * 小米桌面专属小组件（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版）。
  *
  * 与原有安卓小组件（[MusicPlayerWidgetProvider] / [MusicPlayerPadWidgetProvider]）分开：
  * - manifest 标 `miuiWidget=true` / `miuiAutoScale=false`，系统/小米桌面把它当小米小部件；
@@ -35,6 +35,9 @@ import kotlin.math.roundToInt
  * - 2×2 独立版式（左上小封面 + 右上圆形打开应用 + 歌名/艺术家 + 上一首/播放/下一首），
  *   比例对齐小米控制中心音乐卡（13dp 内边距、40dp 封面、28dp 圆钮、28/34/28dp 控制键），
  *   背景与深浅配色同样走 [WidgetStyleStore]（与 4×2 同一套背景合成与色板）；
+ * - 2×1 标题版：参照小米 2×1 音乐小部件——左侧歌名 / 艺术家 + 右侧 36dp 圆形播放暂停钮；
+ * - 2×1 封面版：左侧 40dp 圆角专辑封面 + 紧跟圆形播放暂停钮 + 最右侧下一首圆形钮；
+ *   两个 2×1 同样走同一套背景合成、色板与字号倍率；
  * - 数据源复用现有 [MusicWidgetCore] 的落盘状态与封面缓存，控制按钮复用
  *   [MusicWidgetCore.servicePendingIntent] 发往 PlaybackService 的既有动作。
  */
@@ -78,15 +81,28 @@ class XiaomiWidePlaybackWidgetProvider : XiaomiPlaybackWidgetProvider() {
     override val variant = XiaomiWidgetVariant.WIDE
 }
 
+/** 2×1 标题版：歌名 / 艺术家 + 圆形播放暂停钮（参照小米 2×1 音乐小部件）。 */
+class XiaomiBarTitlePlaybackWidgetProvider : XiaomiPlaybackWidgetProvider() {
+    override val variant = XiaomiWidgetVariant.BAR_TITLE
+}
+
+/** 2×1 封面版：圆角专辑封面 + 播放暂停钮 + 下一首钮。 */
+class XiaomiBarCoverPlaybackWidgetProvider : XiaomiPlaybackWidgetProvider() {
+    override val variant = XiaomiWidgetVariant.BAR_COVER
+}
+
 internal enum class XiaomiWidgetVariant(
     val provider: Class<out XiaomiPlaybackWidgetProvider>,
     val layout: Int,
     val minWidthDp: Float,
     val minHeightDp: Float,
+    /** 非 4×2 的紧凑规格：圆角走 compact 档、背景按实际尺寸现烘；4×2 复用安卓 4×2 布局。 */
     val compact: Boolean,
 ) {
     COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_compact, 110f, 110f, true),
     WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.widget_music_player, 300f, 110f, false),
+    BAR_TITLE(XiaomiBarTitlePlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_title, 110f, 55f, true),
+    BAR_COVER(XiaomiBarCoverPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_cover, 110f, 55f, true),
 }
 
 private const val ACTION_MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
@@ -108,7 +124,7 @@ internal object XiaomiWidgetRenderer {
     private val preparedArtwork = LruCache<ArtworkGeometry, Bitmap>(8)
     private var placeholder: Pair<Int, Bitmap>? = null
 
-    /** App 内播放状态变化（[MusicWidgetCore.refreshAll]）→ 刷新两个小米小组件。 */
+    /** App 内播放状态变化（[MusicWidgetCore.refreshAll]）→ 刷新全部小米小组件（2×2 / 4×2 / 两个 2×1）。 */
     @Synchronized
     fun refreshAll(context: Context, title: String?, artist: String?, isPlaying: Boolean, cover: Bitmap?) {
         val manager = AppWidgetManager.getInstance(context) ?: return
@@ -148,82 +164,26 @@ internal object XiaomiWidgetRenderer {
         artwork: Bitmap?,
     ) {
         if (ids.isEmpty()) return
-        if (!variant.compact) {
+        if (variant == XiaomiWidgetVariant.WIDE) {
             renderWide(context, manager, ids, state, artwork)
             return
         }
         val launch = MusicWidgetCore.openAppPendingIntent(context)
-        // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
-        val compactDark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
-        val compactPalette = widgetPalette(compactDark)
-        // 字号随「字号」设置缩放（与 4×2 同口径：15dp / 12dp × textScale）
-        val compactTextScale = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER).textScale
-        // 右上角「妙播」按钮：只有外接音频输出设备（耳机/音箱/车机/电视/USB 等）时才套圆底并显示对应设备图标；
-        // 没设备不套圈，保留默认投屏图标。识别与图标映射见 WidgetAudioDevice.kt。
+        // 2×2 与两个 2×1 共用同一套外观口径：深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
+        val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
+        val palette = widgetPalette(dark)
+        // 字号随「字号」设置缩放（与 4×2 同口径：标题 15dp / 副标题 12dp × textScale）
+        val textScale = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER).textScale
+        // 右上角「妙播」按钮（仅 2×2 有）：外接音频输出设备识别与图标映射见 WidgetAudioDevice.kt
         val audioDevice = WidgetAudioDeviceDetector.current(context)
-        fun viewsForSize(width: Float, height: Float) = RemoteViews(context.packageName, variant.layout).apply {
-            setImageViewBitmap(
-                R.id.widget_background,
-                composeWidgetBackground(
-                    context = context,
-                    key = WidgetStyleStore.KEY_PLAYER,
-                    cover = artwork,
-                    wDp = width.roundToInt().coerceAtLeast(64),
-                    hDp = height.roundToInt().coerceAtLeast(64),
-                    dark = compactDark,
-                ),
-            )
-            // 圆角不烘进位图：与 4×2 同口径，交给宿主按真实尺寸裁（小米紧凑档 18dp）
-            applyWidgetBackgroundOutline(this, R.id.widget_background, compact = true)
-            setTextViewText(
-                R.id.widget_title,
-                if (state.hasTrack) state.title?.takeIf(String::isNotBlank)
-                    ?: context.getString(R.string.widget_xiaomi_unknown_title)
-                else context.getString(R.string.app_name),
-            )
-            setTextViewText(
-                R.id.widget_artist,
-                if (state.hasTrack) state.artist?.takeIf(String::isNotBlank)
-                    ?: context.getString(R.string.widget_xiaomi_unknown_artist)
-                else context.getString(R.string.widget_xiaomi_empty),
-            )
-            // DIP 单位 = 不吃系统字体缩放；字号倍率跟随「字号」设置（与 4×2 同口径）
-            setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * compactTextScale)
-            setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * compactTextScale)
-            // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
-            val thumb = compactCoverThumb(context, artwork)
-            if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
-            else setImageViewBitmap(R.id.widget_cover, thumb)
-
-            setOnClickPendingIntent(R.id.widget_cover, launch)
-            setOnClickPendingIntent(R.id.widget_title, launch)
-            setOnClickPendingIntent(R.id.widget_artist, launch)
-            setOnClickPendingIntent(R.id.widget_open_app, launch)
-            setImageViewResource(
-                R.id.widget_play_pause,
-                if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
-            )
-            setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
-            fun bindControl(id: Int, requestCode: Int, action: String) {
-                setBoolean(id, "setEnabled", state.hasTrack)
-                setInt(id, "setImageAlpha", if (state.hasTrack) 255 else 90)
-                setOnClickPendingIntent(
-                    id,
-                    if (state.hasTrack) MusicWidgetCore.servicePendingIntent(context, requestCode, action) else null,
-                )
-            }
-            bindControl(R.id.widget_previous, 102, "ACTION_PREVIOUS")
-            bindControl(R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE")
-            bindControl(R.id.widget_next, 101, "ACTION_NEXT")
-            // 文字与图标颜色跟 widgetPalette（与背景位图的深浅薄膜同一口径）
-            setTextColor(R.id.widget_title, compactPalette.title)
-            setTextColor(R.id.widget_artist, compactPalette.state)
-            for (id in intArrayOf(R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next)) {
-                setInt(id, "setColorFilter", compactPalette.iconTint)
-            }
-            // 右上角「妙播」按钮：有外接音频设备 → 套圆片底并显示设备图标；没设备 → 不套圈（投屏图标）。
-            // 与 4×2 共用同一套绑定逻辑（bindOpenAppButton）。
-            bindOpenAppButton(context, compactPalette, audioDevice)
+        fun viewsForSize(width: Float, height: Float): RemoteViews = when (variant) {
+            XiaomiWidgetVariant.COMPACT ->
+                compactViews(context, state, artwork, palette, textScale, audioDevice, launch, width, height)
+            XiaomiWidgetVariant.BAR_TITLE ->
+                barTitleViews(context, state, artwork, palette, textScale, launch, width, height)
+            XiaomiWidgetVariant.BAR_COVER ->
+                barCoverViews(context, state, artwork, palette, launch, width, height)
+            XiaomiWidgetVariant.WIDE -> error("WIDE is rendered by renderWide")
         }
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
@@ -252,6 +212,176 @@ internal object XiaomiWidgetRenderer {
             }
         }
     }
+
+    /** 2×2：左上小封面 + 右上妙播按钮 + 歌名 / 艺术家 + 上一首 / 播放暂停 / 下一首。 */
+    private fun compactViews(
+        context: Context,
+        state: XiaomiWidgetState,
+        artwork: Bitmap?,
+        palette: WidgetPalette,
+        textScale: Float,
+        audioDevice: WidgetAudioDeviceKind?,
+        launch: PendingIntent,
+        width: Float,
+        height: Float,
+    ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.COMPACT.layout).apply {
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        setTextViewText(R.id.widget_title, widgetTitleText(context, state))
+        setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
+        // DIP 单位 = 不吃系统字体缩放；字号倍率跟随「字号」设置（与 4×2 同口径）
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
+        val thumb = compactCoverThumb(context, artwork)
+        if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
+        else setImageViewBitmap(R.id.widget_cover, thumb)
+
+        setOnClickPendingIntent(R.id.widget_cover, launch)
+        setOnClickPendingIntent(R.id.widget_title, launch)
+        setOnClickPendingIntent(R.id.widget_artist, launch)
+        setOnClickPendingIntent(R.id.widget_open_app, launch)
+        setImageViewResource(
+            R.id.widget_play_pause,
+            if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+        )
+        setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
+        bindWidgetControl(context, R.id.widget_previous, 102, "ACTION_PREVIOUS", state.hasTrack)
+        bindWidgetControl(context, R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE", state.hasTrack)
+        bindWidgetControl(context, R.id.widget_next, 101, "ACTION_NEXT", state.hasTrack)
+        // 文字与图标颜色跟 widgetPalette（与背景位图的深浅薄膜同一口径）
+        setTextColor(R.id.widget_title, palette.title)
+        setTextColor(R.id.widget_artist, palette.state)
+        for (id in intArrayOf(R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next)) {
+            setInt(id, "setColorFilter", palette.iconTint)
+        }
+        // 右上角「妙播」按钮：有外接音频设备 → 套圆片底并显示设备图标；没设备 → 不套圈（投屏图标）。
+        bindOpenAppButton(context, palette, audioDevice)
+    }
+
+    /** 2×1 标题版：左侧歌名 / 艺术家 + 右侧圆形播放暂停钮（参照小米 2×1 音乐小部件）。 */
+    private fun barTitleViews(
+        context: Context,
+        state: XiaomiWidgetState,
+        artwork: Bitmap?,
+        palette: WidgetPalette,
+        textScale: Float,
+        launch: PendingIntent,
+        width: Float,
+        height: Float,
+    ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.BAR_TITLE.layout).apply {
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        setTextViewText(R.id.widget_title, widgetTitleText(context, state))
+        setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        setTextColor(R.id.widget_title, palette.title)
+        setTextColor(R.id.widget_artist, palette.state)
+        setOnClickPendingIntent(R.id.widget_background, launch)
+        setOnClickPendingIntent(R.id.widget_title, launch)
+        setOnClickPendingIntent(R.id.widget_artist, launch)
+        bindBarCircleButton(
+            R.id.widget_play_pause,
+            palette,
+            if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+        )
+        setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
+        bindWidgetControl(context, R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE", state.hasTrack)
+    }
+
+    /** 2×1 封面版：圆角专辑封面 + 播放暂停钮 + 最右侧下一首钮。 */
+    private fun barCoverViews(
+        context: Context,
+        state: XiaomiWidgetState,
+        artwork: Bitmap?,
+        palette: WidgetPalette,
+        launch: PendingIntent,
+        width: Float,
+        height: Float,
+    ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.BAR_COVER.layout).apply {
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        // 左侧圆角矩形专辑封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
+        val thumb = compactCoverThumb(context, artwork)
+        if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
+        else setImageViewBitmap(R.id.widget_cover, thumb)
+        setOnClickPendingIntent(R.id.widget_background, launch)
+        setOnClickPendingIntent(R.id.widget_cover, launch)
+        // 按钮不套圆底：与 2×2 播放控制行同款图标，播放 / 暂停与下一首同为 34dp，色板着色
+        setImageViewResource(
+            R.id.widget_play_pause,
+            if (state.playing) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+        )
+        setContentDescription(R.id.widget_play_pause, context.getString(R.string.widget_play_pause_desc))
+        bindWidgetControl(context, R.id.widget_play_pause, 100, "ACTION_PLAY_PAUSE", state.hasTrack)
+        setImageViewResource(R.id.widget_next, R.drawable.mg_ic_widget_skip_next)
+        setContentDescription(R.id.widget_next, context.getString(R.string.widget_next_desc))
+        bindWidgetControl(context, R.id.widget_next, 101, "ACTION_NEXT", state.hasTrack)
+        for (id in intArrayOf(R.id.widget_play_pause, R.id.widget_next)) {
+            setInt(id, "setColorFilter", palette.iconTint)
+        }
+    }
+
+    private fun RemoteViews.applyXiaomiBackground(
+        context: Context,
+        artwork: Bitmap?,
+        width: Float,
+        height: Float,
+        dark: Boolean,
+    ) {
+        setImageViewBitmap(
+            R.id.widget_background,
+            composeWidgetBackground(
+                context = context,
+                key = WidgetStyleStore.KEY_PLAYER,
+                cover = artwork,
+                wDp = width.roundToInt().coerceAtLeast(64),
+                hDp = height.roundToInt().coerceAtLeast(64),
+                dark = dark,
+            ),
+        )
+        // 圆角不烘进位图：与 4×2 同口径，交给宿主按真实尺寸裁（小米紧凑档 18dp）
+        applyWidgetBackgroundOutline(this, R.id.widget_background, compact = true)
+    }
+
+    private fun RemoteViews.bindWidgetControl(
+        context: Context,
+        id: Int,
+        requestCode: Int,
+        action: String,
+        enabled: Boolean,
+    ) {
+        setBoolean(id, "setEnabled", enabled)
+        setInt(id, "setImageAlpha", if (enabled) 255 else 90)
+        setOnClickPendingIntent(
+            id,
+            if (enabled) MusicWidgetCore.servicePendingIntent(context, requestCode, action) else null,
+        )
+    }
+
+    /** 2×1 圆形按钮：深浅圆片底（12% 白 / 8% 墨）+ 图标 + 色板着色，与 2×2 右上妙播圆钮同款底。 */
+    private fun RemoteViews.bindBarCircleButton(id: Int, palette: WidgetPalette, iconRes: Int) {
+        setInt(
+            id,
+            "setBackgroundResource",
+            if (palette.isDark) R.drawable.widget_xiaomi_compact_circle_button_dark
+            else R.drawable.widget_xiaomi_compact_circle_button,
+        )
+        setImageViewResource(id, iconRes)
+        setInt(id, "setColorFilter", palette.iconTint)
+    }
+
+    private fun widgetTitleText(context: Context, state: XiaomiWidgetState): String =
+        if (state.hasTrack) {
+            state.title?.takeIf(String::isNotBlank) ?: context.getString(R.string.widget_xiaomi_unknown_title)
+        } else {
+            context.getString(R.string.app_name)
+        }
+
+    private fun widgetArtistText(context: Context, state: XiaomiWidgetState): String =
+        if (state.hasTrack) {
+            state.artist?.takeIf(String::isNotBlank) ?: context.getString(R.string.widget_xiaomi_unknown_artist)
+        } else {
+            context.getString(R.string.widget_xiaomi_empty)
+        }
 
     /**
      * 4×2：直接复用原有安卓 4×2 小组件的版式与背景设计（[MusicWidgetCore.renderForId]）：

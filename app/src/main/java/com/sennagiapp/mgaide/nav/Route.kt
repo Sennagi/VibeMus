@@ -69,7 +69,7 @@ sealed interface Route : top.yukonga.miuix.kmp.nav.core.NavKey {
     @Serializable
     data object SettingsWidgets : Route
 
-    /** 设置 → 小组件 → 小米小组件（小米桌面专属 2×2 / 4×2） */
+    /** 设置 → 小组件 → 小米小组件（小米桌面专属 2×2 / 4×2 / 2×1 标题版 / 2×1 封面版） */
     @Serializable
     data object SettingsXiaomiWidgets : Route
 

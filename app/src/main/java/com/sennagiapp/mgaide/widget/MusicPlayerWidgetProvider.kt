@@ -59,6 +59,8 @@ internal object MusicWidgetCore {
             MusicPlayerPadWidgetProvider::class.java to 55,
             XiaomiWidePlaybackWidgetProvider::class.java to 110,
             XiaomiCompactPlaybackWidgetProvider::class.java to 110,
+            XiaomiBarTitlePlaybackWidgetProvider::class.java to 55,
+            XiaomiBarCoverPlaybackWidgetProvider::class.java to 55,
         )
         for ((cls, fallbackH) in specs) {
             val ids = manager.getAppWidgetIds(ComponentName(context, cls))
@@ -144,7 +146,7 @@ internal object MusicWidgetCore {
         // 2026-12-12 精简：歌词 / 快捷 2×2 / 快捷 1×1 三个小部件已删除，
         // 只保留手机 4×2 与平板 2×1 两个播放控制小部件。
         PadWidgetCore.refreshPlayer(context, title, isPlaying, cover)
-        // 小米桌面专属的两个小组件（2×2 / 4×2）：与原有安卓小组件共用同一份落盘状态与封面缓存。
+        // 小米桌面专属的四个小组件（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版）：与原有安卓小组件共用同一份落盘状态与封面缓存。
         runCatching { XiaomiWidgetRenderer.refreshAll(context, title, artist, isPlaying, cover) }
     }
 

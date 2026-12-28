@@ -86,7 +86,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     )
                     ArrowPreference(
                         title = tr("小米小组件", ja = "Xiaomi ウィジェット", en = "Xiaomi widgets", hk = "小米小組件"),
-                        summary = tr("小米桌面专属：2×2 与 4×2，支持一键添加", ja = "Xiaomi ホーム専用：2×2・4×2 をワンタップで追加", en = "Exclusive to Xiaomi Home: 2×2 and 4×2 with one-tap add", hk = "小米桌面專屬：2×2 與 4×2，支援一鍵添加"),
+                        summary = tr("小米桌面专属：2×2、4×2 与 2×1，支持一键添加", ja = "Xiaomi ホーム専用：2×2・4×2・2×1 をワンタップで追加", en = "Exclusive to Xiaomi Home: 2×2, 4×2 and 2×1 with one-tap add", hk = "小米桌面專屬：2×2、4×2 與 2×1，支援一鍵添加"),
                         onClick = { navController?.push(Route.SettingsXiaomiWidgets) }
                     )
                 }

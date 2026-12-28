@@ -159,7 +159,6 @@ internal object XiaomiWidgetRenderer {
         // 右上角「妙播」按钮：只有外接音频输出设备（耳机/音箱/车机/电视/USB 等）时才套圆底并显示对应设备图标；
         // 没设备不套圈，保留默认投屏图标。识别与图标映射见 WidgetAudioDevice.kt。
         val audioDevice = WidgetAudioDeviceDetector.current(context)
-        val deviceIconPx = (16f * context.resources.displayMetrics.density).roundToInt().coerceAtLeast(16)
         fun viewsForSize(width: Float, height: Float) = RemoteViews(context.packageName, variant.layout).apply {
             setImageViewBitmap(
                 R.id.widget_background,
@@ -217,29 +216,12 @@ internal object XiaomiWidgetRenderer {
             // 文字与图标颜色跟 widgetPalette（与背景位图的深浅薄膜同一口径）
             setTextColor(R.id.widget_title, compactPalette.title)
             setTextColor(R.id.widget_artist, compactPalette.state)
-            for (id in intArrayOf(
-                R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next, R.id.widget_open_app,
-            )) {
+            for (id in intArrayOf(R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next)) {
                 setInt(id, "setColorFilter", compactPalette.iconTint)
             }
-            // 右上角按钮：有设备 → 套圆片底（浅色 8% 墨色 / 深色 12% 白色，对应小米音乐卡 ~10% 白圆）
-            // 并显示识别到的设备图标（miuix symbol 光栅化位图）；没设备 → 不套圈，恢复默认投屏图标。
-            if (audioDevice != null) {
-                setInt(
-                    R.id.widget_open_app,
-                    "setBackgroundResource",
-                    if (compactPalette.isDark) R.drawable.widget_xiaomi_compact_circle_button_dark
-                    else R.drawable.widget_xiaomi_compact_circle_button,
-                )
-                val deviceIcon = WidgetAudioDeviceIcons.bitmap(audioDevice, deviceIconPx)
-                if (deviceIcon != null) setImageViewBitmap(R.id.widget_open_app, deviceIcon)
-                else setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
-                setInt(R.id.widget_open_app, "setImageAlpha", 230)
-            } else {
-                setInt(R.id.widget_open_app, "setBackgroundResource", 0)
-                setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
-                setInt(R.id.widget_open_app, "setImageAlpha", 255)
-            }
+            // 右上角「妙播」按钮：有外接音频设备 → 套圆片底并显示设备图标；没设备 → 不套圈（投屏图标）。
+            // 与 4×2 共用同一套绑定逻辑（bindOpenAppButton）。
+            bindOpenAppButton(context, compactPalette, audioDevice)
         }
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)

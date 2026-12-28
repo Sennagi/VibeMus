@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,8 +23,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -33,12 +36,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sennagiapp.mgaide.R
+import com.sennagiapp.mgaide.widget.WidgetAudioDeviceDetector
+import com.sennagiapp.mgaide.widget.WidgetAudioDeviceIcons
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
 import com.sennagiapp.mgaide.widget.composeWidgetBackground
 import com.sennagiapp.mgaide.widget.widgetCornerDp
@@ -237,6 +243,54 @@ private fun PlayerPreviewBody(
                 )
             }
             PreviewControls(palette, isPlaying, iconSize = 30.dp, playSize = 40.dp)
+        }
+        // 右上角「妙播 / 打开应用」按钮：与桌面端 4×2 版式同口径（距卡上/右各 10dp，对齐封面内边距）
+        PreviewOpenAppButton(palette, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+/**
+ * 4×2 预览右上角「妙播 / 打开应用」按钮：与桌面端 `bindOpenAppButton` 同口径 ——
+ * 28dp 按钮 + 16dp 图标内容区，距卡上/右各 10dp；有外接音频输出设备才套圆片底并显示设备图标，
+ * 没设备不套圈，只显示默认投屏图标。
+ */
+@Composable
+private fun PreviewOpenAppButton(
+    palette: com.sennagiapp.mgaide.widget.WidgetPalette,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val audioDevice = remember { WidgetAudioDeviceDetector.current(context) }
+    val iconPx = with(LocalDensity.current) { 16.dp.roundToPx() }.coerceAtLeast(16)
+    val deviceIcon = remember(audioDevice, iconPx) {
+        audioDevice?.let { WidgetAudioDeviceIcons.bitmap(it, iconPx) }
+    }
+    val circleColor = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x141A1A1A)
+    Box(
+        modifier = modifier
+            .padding(top = 10.dp, end = 10.dp)
+            .size(28.dp)
+            .then(if (audioDevice != null) Modifier.clip(CircleShape).background(circleColor) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        val tint = ColorFilter.tint(Color(palette.iconTint))
+        val contentModifier = Modifier
+            .size(16.dp)
+            .alpha(if (audioDevice != null) 0.9f else 1f)
+        if (audioDevice != null && deviceIcon != null) {
+            Image(
+                bitmap = deviceIcon.asImageBitmap(),
+                contentDescription = null,
+                modifier = contentModifier,
+                colorFilter = tint,
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.mg_ic_widget_cast),
+                contentDescription = null,
+                modifier = contentModifier,
+                colorFilter = tint,
+            )
         }
     }
 }

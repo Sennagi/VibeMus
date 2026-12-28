@@ -402,3 +402,13 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 - 真机实测（1120px / density 3）：
   - 桌面实例（442×442，无缩放）：封面距左 37px、距上 38px；圆钮距右 38px、距上 38px，圆钮顶边 y 与封面顶边 y 均为 990；
   - 负一屏实例（452×452，宿主缩放 0.95）：封面距左/距上 37px；圆钮距右/距上 37px，圆钮顶边与封面顶边同为 y=1251。
+
+### 4×2 右上角妙播/设备标识 + 下一首边距修正（2026-12-28）
+
+- 4×2（`XiaomiWidePlaybackWidgetProvider` → `MusicWidgetCore.renderForId` → `widget_music_player.xml`）新增根级浮层 `widget_open_app` ImageButton（28dp，`layout_gravity="top|end"`，`layout_marginTop/End=10dp`，`padding=6dp`，`background=@null`，`src=@drawable/mg_ic_widget_cast`，tint white），点击同样打开 App。
+  - 与 2×2 共用同一套逻辑：`WidgetAudioDevice.kt` 新增 `RemoteViews.bindOpenAppButton(context, palette, audioDevice)`（2×2 与 4×2 都调用它）：有外接音频设备时套圆片底（`widget_xiaomi_compact_circle_button[_dark]`）+ `WidgetAudioDeviceIcons.bitmap()` 的 miuix 设备图标（alpha 230）；无设备时不套圈、显示 cast 图标（alpha 255）。
+  - 边距：卡片内容内边距 10dp（`contentMarginDp()=10`），封面距卡左/上 10dp；圆钮距卡右/上 10dp，与封面距左/上一致。
+  - 真机实测（1120px / density 3，蓝牙「Mijia Glasses Lite」已连接）：卡 (76,161)-(1044,603)；封面 (107,192)-(487,572) → 距左 31px、距上 31px（≈10.3dp）；圆钮 (930,191)-(1014,275) → 距右 30px、距上 30px（=10dp）；圆钮内眼镜图标 bbox (950,221)-(993,244) 中心 (971.5,232.5) 与圆钮中心 (972,233) 重合。
+  - 设置页 4×2 实拍预览（`WidgetPreview.kt` 的 `PlayerPreviewBody`）同步新增 `PreviewOpenAppButton`：`remember { WidgetAudioDeviceDetector.current(context) }`，有设备 `CircleShape` 圆底（深色 0x1FFFFFFF / 浅色 0x141A1A1A）+ `WidgetAudioDeviceIcons.bitmap` 着色图标，无设备仅 cast 图标，`padding(top=10.dp, end=10.dp)`。真机进入 设置 → 小米小组件 截屏确认预览右上角圆底 + 眼镜图标正常。
+- 下一首右侧边距偏大：根因是 `widget_music_player.xml` 中 `widget_next` 带 `android:layout_marginEnd="2dp"`，而 `widget_prev` 无对应 margin，导致下一首比上一首靠内约 2dp（6px）；删除该 marginEnd 后修复。
+  - 真机实测：`widget_text_column` (487,192)-(1013,572)，按钮行 `widget_prev` (535,467)-(625,557)、`widget_next` (875,467)-(965,557) → prev 左缘 535 与 next 右缘 965 分别贴文字列左右缘（535/965）；可见笔画上一首距内容左缘 22px、下一首距内容右缘 23px（±1px 为矢量抗锯齿差异），视觉对称。

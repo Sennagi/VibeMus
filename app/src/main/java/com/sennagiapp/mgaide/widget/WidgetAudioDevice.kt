@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.util.Log
 import android.util.LruCache
+import android.widget.RemoteViews
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
+import com.sennagiapp.mgaide.R
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Audio
 import top.yukonga.miuix.kmp.icon.symbol.BluetoothHeadphones
@@ -282,6 +285,39 @@ internal object WidgetAudioDeviceDetector {
             -> hinted
             else -> kind
         }
+    }
+}
+
+/**
+ * 2×2 与 4×2 小组件共用的右上角「妙播 / 打开应用」按钮（`@id/widget_open_app`）绑定：
+ * - 有外接音频输出设备：套圆片底（深色板 12% 白 / 浅色板 8% 墨，对应小米音乐卡 ~10% 白圆）
+ *   并显示识别到的设备图标（miuix symbol 光栅化位图，16dp 内容区）；
+ * - 没设备：不套圈（清掉圆片底），恢复默认投屏图标；
+ * - 颜色统一走 `palette.iconTint`（与其余控制图标同口径，`setColorFilter` 对位图/矢量都生效）。
+ */
+internal fun RemoteViews.bindOpenAppButton(
+    context: Context,
+    palette: WidgetPalette,
+    audioDevice: WidgetAudioDeviceKind?,
+) {
+    val density = context.resources.displayMetrics.density
+    val deviceIconPx = (16f * density).roundToInt().coerceAtLeast(16)
+    setInt(R.id.widget_open_app, "setColorFilter", palette.iconTint)
+    if (audioDevice != null) {
+        setInt(
+            R.id.widget_open_app,
+            "setBackgroundResource",
+            if (palette.isDark) R.drawable.widget_xiaomi_compact_circle_button_dark
+            else R.drawable.widget_xiaomi_compact_circle_button,
+        )
+        val deviceIcon = WidgetAudioDeviceIcons.bitmap(audioDevice, deviceIconPx)
+        if (deviceIcon != null) setImageViewBitmap(R.id.widget_open_app, deviceIcon)
+        else setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
+        setInt(R.id.widget_open_app, "setImageAlpha", 230)
+    } else {
+        setInt(R.id.widget_open_app, "setBackgroundResource", 0)
+        setImageViewResource(R.id.widget_open_app, R.drawable.mg_ic_widget_cast)
+        setInt(R.id.widget_open_app, "setImageAlpha", 255)
     }
 }
 

@@ -201,10 +201,13 @@ internal object MusicWidgetCore {
             if (c.config == Bitmap.Config.HARDWARE) c.copy(Bitmap.Config.ARGB_8888, false) else c
         }
         val coverArt = safeCover?.let { squareCoverBitmap(it, targetCoverPx(context)) }
+        // 右上角「妙播」按钮：外接音频输出设备识别（与小米 2×2 同一套逻辑，见 WidgetAudioDevice.kt）
+        val audioDevice = WidgetAudioDeviceDetector.current(context)
         return widgetResponsiveViews(
             sizes.map { size ->
                 size to renderPlayerAt(
                     context, size, style, palette, title, isPlaying, safeCover, coverArt,
+                    audioDevice = audioDevice,
                     applyTextScale = applyTextScale,
                     applyLayoutPadding = applyLayoutPadding,
                 )
@@ -221,6 +224,7 @@ internal object MusicWidgetCore {
         isPlaying: Boolean,
         cover: Bitmap?,
         coverArt: Bitmap?,
+        audioDevice: WidgetAudioDeviceKind?,
         applyTextScale: Boolean = true,
         applyLayoutPadding: Boolean = true,
     ): RemoteViews {
@@ -267,6 +271,7 @@ internal object MusicWidgetCore {
         views.setOnClickPendingIntent(R.id.widget_background, openAppPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_title, openAppPendingIntent)
         views.setOnClickPendingIntent(R.id.widget_state_label, openAppPendingIntent)
+        views.setOnClickPendingIntent(R.id.widget_open_app, openAppPendingIntent)
 
         views.setTextViewText(R.id.widget_title, title?.ifBlank { null } ?: "未播放")
         views.setTextViewText(
@@ -290,6 +295,8 @@ internal object MusicWidgetCore {
         views.setInt(R.id.widget_prev, "setColorFilter", palette.iconTint)
         views.setInt(R.id.widget_play_pause, "setColorFilter", palette.iconTint)
         views.setInt(R.id.widget_next, "setColorFilter", palette.iconTint)
+        // 右上角「妙播 / 打开应用」按钮：与小米 2×2 共用同一套绑定（有设备套圆片底 + 设备图标，没设备不套圈）
+        views.bindOpenAppButton(context, palette, audioDevice)
 
         // 外边距加在最外层（左右 0 / 上下按档位），背景与卡片一起内缩；
         // 内容列只保留固定的 margin，档位不再改变卡片内部边距（用户口径）。

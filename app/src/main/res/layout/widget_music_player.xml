@@ -1,5 +1,8 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
-<!-- 4×2 音乐小部件：背景 = 壁纸/模糊封面 + 压暗 + 22dp 圆角（烘成整张位图）；封面与文字列各自按实际高度排版 -->
+<!-- 4×2 音乐小部件（安卓 4×2 与小米 4×2 共用）：背景 = 壁纸/模糊封面 + 压暗 + 圆角；
+     内容 = 左封面（正方形，随高度伸缩）+ 右文字列；右上角浮层「打开应用 / 妙播」按钮（28dp，
+     距卡上/右各 10dp，与封面距上/左 10dp 对齐：圆钮顶边与封面顶边同线、右边与内容右缘同线）。
+     按钮行：上一首贴内容列左缘、播放暂停居中、下一首贴内容列右缘（两侧等距，无额外边距）。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_container"
     android:layout_width="match_parent"
@@ -103,11 +106,29 @@
                     android:id="@+id/widget_next"
                     android:layout_width="30dp"
                     android:layout_height="30dp"
-                    android:layout_marginEnd="2dp"
                     android:scaleType="fitCenter"
                     android:contentDescription="@string/widget_next_desc"
                     android:src="@drawable/mg_ic_widget_skip_next" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>
+
+    <!-- 右上「打开应用 / 妙播」按钮：与 2×2 同款 28dp 圆片 + 6dp 内边距（图标内容区 16dp），
+         距卡上/右各 10dp，与左侧封面距上/左 10dp（MusicWidgetCore.contentMarginDp）对齐。
+         默认不套圆底（background=@null）；有外接音频输出设备时才由 Provider 设置圆片背景并换成
+         对应设备图标（miuix symbol 光栅化位图，见 WidgetAudioDevice.kt 的 bindOpenAppButton）。
+         作为根 FrameLayout 的右上角浮层；根容器有上下 padding（适应布局档位）时随内容一起内缩。 -->
+    <ImageButton
+        android:id="@+id/widget_open_app"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="10dp"
+        android:background="@null"
+        android:contentDescription="@string/widget_open_app_desc"
+        android:padding="6dp"
+        android:scaleType="fitCenter"
+        android:src="@drawable/mg_ic_widget_cast"
+        android:tint="@android:color/white" />
 </FrameLayout>

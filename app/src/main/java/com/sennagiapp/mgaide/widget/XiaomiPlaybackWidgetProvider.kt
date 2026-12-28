@@ -232,8 +232,8 @@ internal object XiaomiWidgetRenderer {
         // 正常尺寸完全沿用 XML 原比例，绝不放大任何元素。仅当桌面分配的卡片高度小于
         // 设计基准所需高度（平板小网格）时，按序压缩上下留白 / 间距 / 封面 / 按钮行，
         // 只修「底部按钮被裁切」，不改变正常尺寸下的大小与观感。
-        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale)
-        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 11f * textScale)
         val res = context.resources
         val density = res.displayMetrics.density
         val px = { dp: Float -> (dp * density).roundToInt() }
@@ -241,8 +241,8 @@ internal object XiaomiWidgetRenderer {
         val coverBaseDp = res.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
         var coverDp = coverBaseDp
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val naturalHeight = insetDp * 2f + coverBaseDp + 19.5f * textScale + 2f +
-                15.6f * textScale + 3f + 34f
+            val naturalHeight = insetDp * 2f + coverBaseDp + 15.6f * textScale + 2f +
+                14.3f * textScale + 3f + 34f
             var deficit = naturalHeight - height
             if (deficit > 0f) {
                 val paddingCut = minOf(deficit / 2f, (insetDp - 4f).coerceAtLeast(0f))

@@ -228,57 +228,61 @@ internal object XiaomiWidgetRenderer {
         applyXiaomiBackground(context, artwork, width, height, palette.isDark)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
-        // 字号与版式以手机 146dp 卡片为设计基准：15f / 12f DIP（不吃系统字体缩放，仅随
-        // 设置页「字号」倍率联动），手机正常尺寸下不调用任何尺寸覆盖 API，观感与原始设计一致。
-        // 仅当桌面分配的卡片高度落入平板小网格（<130dp，实测约 107dp；手机 2×2 均 >=146dp）
-        // 时，才等比收缩字号并按序压缩留白 / 间距 / 封面 / 按钮行，避免底部按钮被裁切。
+        // 以手机 2×2（146dp 卡片）为设计基准，平板小网格按实际卡片高度「完全等比缩小」：
+        // scale = height / 146dp（上限 1，不放大）。手机（>=144dp，正常 146dp+）scale=1，
+        // 只设 DIP 字号 15f / 12f × 设置页倍率、不调用任何尺寸覆盖 API，观感与原始设计一致；
+        // 平板小网格（实测约 107dp）scale≈0.73，字号 / 内边距 / 封面 / 按钮 / 右上钮 / 间距
+        // 全部同比例缩放，保证各元素比例与手机版一致且底部三键不被裁切。
         val res = context.resources
         val density = res.displayMetrics.density
         val px = { dp: Float -> (dp * density).roundToInt() }
         val insetDp = res.getDimension(R.dimen.widget_xiaomi_compact_inset) / density
         val coverBaseDp = res.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
-        val smallGrid = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && height < 130f
-        val shrink = if (smallGrid) (height / 140f).coerceIn(0.72f, 1f) else 1f
-        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale * shrink)
-        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale * shrink)
+        val scale = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S -> 1f
+            height >= 144f -> 1f
+            else -> (height / 146f).coerceIn(0.6f, 1f)
+        }
+        val scaled = { dp: Float -> px(dp * scale) }
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale * scale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale * scale)
         var coverDp = coverBaseDp
-        if (smallGrid) {
-            val naturalHeight = insetDp * 2f + coverBaseDp + 19.5f * textScale * shrink + 2f +
-                15.6f * textScale * shrink + 3f + 34f
-            var deficit = naturalHeight - height
-            if (deficit > 0f) {
-                val paddingCut = minOf(deficit / 2f, (insetDp - 4f).coerceAtLeast(0f))
-                val verticalInsetDp = insetDp - paddingCut
-                deficit -= paddingCut * 2f
-                val artistGapDp = (2f - minOf(deficit, 2f)).coerceAtLeast(0f)
-                deficit -= 2f - artistGapDp
-                val controlsGapDp = (3f - minOf(deficit, 3f)).coerceAtLeast(0f)
-                deficit -= 3f - controlsGapDp
-                coverDp -= minOf(deficit, (coverBaseDp - 32f).coerceAtLeast(0f))
-                deficit -= coverBaseDp - coverDp
-                val playDp = 34f - minOf(deficit, 6f)
-                setViewPadding(
-                    R.id.widget_compact_content,
-                    px(insetDp), px(verticalInsetDp), px(insetDp), px(verticalInsetDp),
-                )
-                setViewLayoutWidth(R.id.widget_cover, px(coverDp).toFloat(), TypedValue.COMPLEX_UNIT_PX)
-                setViewLayoutHeight(R.id.widget_cover, px(coverDp).toFloat(), TypedValue.COMPLEX_UNIT_PX)
-                setViewLayoutMargin(
-                    R.id.widget_artist,
-                    RemoteViews.MARGIN_TOP,
-                    px(artistGapDp).toFloat(),
-                    TypedValue.COMPLEX_UNIT_PX,
-                )
-                setViewLayoutMargin(
-                    R.id.widget_compact_controls,
-                    RemoteViews.MARGIN_TOP,
-                    px(controlsGapDp).toFloat(),
-                    TypedValue.COMPLEX_UNIT_PX,
-                )
-                setViewLayoutHeight(R.id.widget_compact_play_slot, px(playDp).toFloat(), TypedValue.COMPLEX_UNIT_PX)
-                setViewLayoutWidth(R.id.widget_play_pause, px(playDp).toFloat(), TypedValue.COMPLEX_UNIT_PX)
-                setViewLayoutHeight(R.id.widget_play_pause, px(playDp).toFloat(), TypedValue.COMPLEX_UNIT_PX)
+        if (scale < 1f) {
+            val insetPx = scaled(insetDp)
+            setViewPadding(R.id.widget_compact_content, insetPx, insetPx, insetPx, insetPx)
+            coverDp = coverBaseDp * scale
+            val coverPx = scaled(coverBaseDp)
+            setViewLayoutWidth(R.id.widget_cover, coverPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_cover, coverPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutMargin(
+                R.id.widget_artist,
+                RemoteViews.MARGIN_TOP,
+                scaled(2f).toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            setViewLayoutMargin(
+                R.id.widget_compact_controls,
+                RemoteViews.MARGIN_TOP,
+                scaled(3f).toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            val playPx = scaled(34f)
+            setViewLayoutHeight(R.id.widget_compact_play_slot, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutWidth(R.id.widget_play_pause, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_play_pause, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val sidePx = scaled(28f)
+            for (id in intArrayOf(R.id.widget_previous, R.id.widget_next)) {
+                setViewLayoutWidth(id, sidePx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+                setViewLayoutHeight(id, sidePx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
             }
+            val openPx = scaled(28f)
+            setViewLayoutWidth(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val openMarginPx = scaled(insetDp)
+            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_TOP, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_END, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val openPadPx = scaled(6f)
+            setViewPadding(R.id.widget_open_app, openPadPx, openPadPx, openPadPx, openPadPx)
         }
         // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
         val thumb = compactCoverThumb(context, artwork, coverDp)

@@ -495,3 +495,6 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 - `compactViews`：以 `height < 130dp` 判定平板小网格（手机 2×2 均 ≥146dp，平板实测约 107dp，130dp 留足安全余量）；手机分支仅设 `setTextViewTextSize(DIP, 15f/12f × textScale)`，**不调用任何 `setViewPadding/Width/Height/Margin` 覆盖 API**，观感与原始设计一致。
 - 仅平板小网格分支按 `shrink = (height/140dp).coerceIn(0.72f, 1f)` 等比收缩标题/艺术家字号（107dp → 0.764 倍），并按序压缩上下 padding、两处 marginTop、封面、按钮行，保证底部三键完整显示。
 - 4×2 / 2×1 字号与圆角全部不动。
+
+### 2×2 平板改为完全等比缩小（2026-12-29）
+用户实拍平板仍不协调（「没办法根据手机版的完全等比例缩小调整吗」），上一版只缩字号 + 压缩留白/封面，比例与手机版不一致。改为统一 `scale = height / 146dp`（上限 1，不放大；`height >= 144dp` 直接取 1 避免临界抖动）：手机分支仍只设 DIP 15f/12f 字号、零尺寸覆盖；平板小网格分支把内边距 13dp、封面 40dp、字号 15/12、两处 marginTop 2/3dp、播放键 34dp、侧钮 28dp、右上钮 28dp + padding 6dp + 距上/右 13dp 全部同乘 `scale`（107dp → 0.733），设备图标位图由 `fitCenter` 随内容区自动缩小。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。

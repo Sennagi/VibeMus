@@ -10,8 +10,9 @@
     <!-- 小米 2×1 播放条（标题版 / 封面版）：水平 14dp、垂直 8dp 内边距；圆形按钮 36dp（8dp 内边距 → 20dp 图标） -->
     <dimen name="widget_xiaomi_bar_padding_h">14dp</dimen>
     <dimen name="widget_xiaomi_bar_padding_v">8dp</dimen>
-    <!-- 封面版：封面 40dp 配 8dp 上下边距，左右也取 8dp 与上下对称（卡片高约 57dp，上下留白≈8.6dp） -->
-    <dimen name="widget_xiaomi_bar_cover_padding_h">8dp</dimen>
+    <!-- 封面版：封面 40dp 配 8dp 上下内边距，卡片高约 57.3dp 时上下留白≈8.65dp（编辑态外框约 59dp 时≈9.5dp）；
+         左右取 9dp，在普通态（27px vs 26px）与编辑态（≈29px vs 28.5px）下都与上下留白基本等距，8dp 会显得左边略窄 -->
+    <dimen name="widget_xiaomi_bar_cover_padding_h">9dp</dimen>
     <dimen name="widget_xiaomi_bar_button_size">36dp</dimen>
     <dimen name="widget_xiaomi_bar_button_padding">8dp</dimen>
 </resources>

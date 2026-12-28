@@ -4,9 +4,9 @@
      - 封面右侧紧跟播放 / 暂停按钮，最右侧为「下一首」按钮；
      - 两个按钮不套圆底，图标与尺寸同 2×2 播放控制行（播放 / 暂停与下一首均为 34dp，白色矢量 + 色板着色）；
      - 背景、色板与标题版同一套；点封面 / 背景打开应用。
-     卡片实测约 145×57dp，封面 40dp：左右内边距取 8dp 与上下留白（≈8.6dp）对称；
-     内容宽 8 + 40 + 15 + 34 + 34 + 8 = 139dp，播放键左侧 15dp 间距抵消图标矢量内部留白
-     （下一首左内边距更大），使播放键在封面与下一首之间视觉居中；剩余空隙由 weight 撑开。 -->
+     卡片实测约 145×57dp，封面 40dp：上下留白≈8.65dp，左右内边距取 9dp 与之基本等距（8dp 实测左边略窄）；
+     内容宽 9 + 40 + 14 + 34 + 34 + 9 = 140dp，播放键左侧 14dp 间距抵消图标矢量内部留白
+     （下一首左内边距更大），且 9 + 40 + 14 = 63dp 使播放键屏幕位置与此前一致；剩余空隙由 weight 撑开。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -50,7 +50,7 @@
             android:id="@+id/widget_play_pause"
             android:layout_width="34dp"
             android:layout_height="34dp"
-            android:layout_marginStart="15dp"
+            android:layout_marginStart="14dp"
             android:background="@null"
             android:contentDescription="@string/widget_play_pause_desc"
             android:enabled="false"

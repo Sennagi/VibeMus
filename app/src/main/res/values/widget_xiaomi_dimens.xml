@@ -10,9 +10,12 @@
     <!-- 小米 2×1 播放条（标题版 / 封面版）：水平 14dp、垂直 8dp 内边距；圆形按钮 36dp（8dp 内边距 → 20dp 图标） -->
     <dimen name="widget_xiaomi_bar_padding_h">14dp</dimen>
     <dimen name="widget_xiaomi_bar_padding_v">8dp</dimen>
-    <!-- 封面版：封面 40dp 配 8dp 上下内边距，卡片高约 57.3dp 时上下留白≈8.65dp（编辑态外框约 59dp 时≈9.5dp）；
-         左右取 9dp，在普通态（27px vs 26px）与编辑态（≈29px vs 28.5px）下都与上下留白基本等距，8dp 会显得左边略窄 -->
-    <dimen name="widget_xiaomi_bar_cover_padding_h">9dp</dimen>
+    <!-- 封面版：照 2×2（widget_xiaomi_compact_inset）的思路，用同一个值做四边内边距，让封面距左=距上=距下。
+         卡片实测约 145×57.3dp、封面 40dp → 上下留白 =(57.3-40)/2≈8.65dp，取 8.7dp（density 3 下 26px），
+         8.7+40+8.7=57.4dp 恰好等于卡高，左右上下四边均为 8.7dp；不再分别手调左右 / 上下 -->
+    <dimen name="widget_xiaomi_bar_cover_inset">8.7dp</dimen>
+    <!-- 封面 → 播放键间距：8.7 + 40 + 14.3 = 63dp，保持播放键屏幕位置与之前一致（抵消图标矢量内部留白） -->
+    <dimen name="widget_xiaomi_bar_cover_action_gap">14.3dp</dimen>
     <dimen name="widget_xiaomi_bar_button_size">36dp</dimen>
     <dimen name="widget_xiaomi_bar_button_padding">8dp</dimen>
 </resources>

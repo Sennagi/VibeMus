@@ -659,13 +659,14 @@ private fun XiaomiWidgetStaggerCard(
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val previewWidth = minOf(maxWidth, WidgetPreviewMaxWidth)
             val previewHeight = previewWidth / WidgetPreviewRatio4x2
-            // 预览区留一点上下呼吸；高度按最大槽位（4×2）固定，保证两列瀑布流错落来自卡片内容高度
+            // 预览区不加额外上下留白：卡片四边统一 12dp 内边距，预览上边距 = 左右边距 = 底部文字下边距；
+            // 预览与下方文字行之间也留 12dp，瀑布流错落仅来自各组件自身预览比例。
             Column(Modifier.fillMaxWidth()) {
                 val previewSize = widgetPreviewSize(kind, previewWidth, previewHeight)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(previewSize.height + WidgetPreviewVerticalPadding * 2),
+                        .height(previewSize.height),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
@@ -686,6 +687,7 @@ private fun XiaomiWidgetStaggerCard(
                     }
                 }
 
+                Spacer(Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -713,9 +715,10 @@ private fun XiaomiWidgetStaggerCard(
                     val customizeInteraction = remember { MutableInteractionSource() }
                     Row(
                         modifier = Modifier
-                            .height(36.dp)
+                            .height(40.dp)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .padding(horizontal = 13.dp)
                             .pressable(
                                 interactionSource = customizeInteraction,
                                 indication = MiuixIndication(MiuixTheme.colorScheme.onSurface),
@@ -725,29 +728,29 @@ private fun XiaomiWidgetStaggerCard(
                                 indication = null,
                                 role = Role.Button,
                             ) { onCustomize() },
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.GridView,
                             contentDescription = null,
-                            modifier = Modifier.size(14.dp),
+                            modifier = Modifier.size(16.dp),
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                         Text(
                             text = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = MiuixTheme.colorScheme.onSurface,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
 
-                    // miuix 加号圆钮：替代原底部「添加到桌面」按钮
+                    // miuix 加号圆钮：替代原底部「添加到桌面」按钮，与自定义胶囊等高
                     val addInteraction = remember { MutableInteractionSource() }
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(MiuixTheme.colorScheme.primary)
                             .pressable(

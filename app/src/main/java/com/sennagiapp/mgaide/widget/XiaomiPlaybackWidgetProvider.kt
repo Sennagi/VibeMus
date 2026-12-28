@@ -228,21 +228,23 @@ internal object XiaomiWidgetRenderer {
         applyXiaomiBackground(context, artwork, width, height, palette.isDark)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
-        // 字号保持 XML 设计基准 DIP（不吃系统字体缩放），仅随设置页「字号」倍率联动；
-        // 正常尺寸完全沿用 XML 原比例，绝不放大任何元素。仅当桌面分配的卡片高度小于
-        // 设计基准所需高度（平板小网格）时，按序压缩上下留白 / 间距 / 封面 / 按钮行，
-        // 只修「底部按钮被裁切」，不改变正常尺寸下的大小与观感。
-        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
-        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 11f * textScale)
+        // 字号与版式以手机 146dp 卡片为设计基准：15f / 12f DIP（不吃系统字体缩放，仅随
+        // 设置页「字号」倍率联动），手机正常尺寸下不调用任何尺寸覆盖 API，观感与原始设计一致。
+        // 仅当桌面分配的卡片高度落入平板小网格（<130dp，实测约 107dp；手机 2×2 均 >=146dp）
+        // 时，才等比收缩字号并按序压缩留白 / 间距 / 封面 / 按钮行，避免底部按钮被裁切。
         val res = context.resources
         val density = res.displayMetrics.density
         val px = { dp: Float -> (dp * density).roundToInt() }
         val insetDp = res.getDimension(R.dimen.widget_xiaomi_compact_inset) / density
         val coverBaseDp = res.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
+        val smallGrid = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && height < 130f
+        val shrink = if (smallGrid) (height / 140f).coerceIn(0.72f, 1f) else 1f
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale * shrink)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale * shrink)
         var coverDp = coverBaseDp
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val naturalHeight = insetDp * 2f + coverBaseDp + 15.6f * textScale + 2f +
-                14.3f * textScale + 3f + 34f
+        if (smallGrid) {
+            val naturalHeight = insetDp * 2f + coverBaseDp + 19.5f * textScale * shrink + 2f +
+                15.6f * textScale * shrink + 3f + 34f
             var deficit = naturalHeight - height
             if (deficit > 0f) {
                 val paddingCut = minOf(deficit / 2f, (insetDp - 4f).coerceAtLeast(0f))

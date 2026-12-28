@@ -390,7 +390,7 @@ private fun XiaomiCompactPreviewBody(
             Text(
                 text = title,
                 color = Color(palette.title),
-                fontSize = (12f * textScale).sp,
+                fontSize = (15f * textScale).sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -398,7 +398,7 @@ private fun XiaomiCompactPreviewBody(
             Text(
                 text = artist,
                 color = Color(palette.state),
-                fontSize = (11f * textScale).sp,
+                fontSize = (12f * textScale).sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),

@@ -486,3 +486,12 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 
 ### 2×2 字号对齐 Melox（2026-12-29）
 用户实拍反馈「最大问题还是字体太大了」。Melox 2×2（`playback_widget_compact.xml`）标题 12sp / 艺术家 11sp，而我们此前是 15 / 12（偏大 25% / 9%）。将 2×2 三处口径同步下调：`widget_xiaomi_player_compact.xml`（15sp→12sp、12sp→11sp）、`compactViews`（DIP 15f/12f→12f/11f × `textScale`，仍不吃系统字体缩放）、`XiaomiCompactPreviewBody`（15f/12f→12f/11f × `textScale`）；防裁切兜底的自然高度估算同步收紧。2×1 标题版与 4×2 字号不变。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。
+
+> 注意：这一版全局下调字号影响了手机（详见下节），已由「仅平板小网格收缩」方案取代。
+
+### 2×2 平板适配与手机隔离（2026-12-29）
+用户反馈「适配平板不要影响手机的，现在手机上的标题也越来越小了」。改回按桌面实际卡片高度条件分支，不全局改基准：
+- 手机基准（XML 与预览）：`widget_xiaomi_player_compact.xml` 恢复 15sp / 12sp，`XiaomiCompactPreviewBody` 恢复 15f/12f × `textScale`。
+- `compactViews`：以 `height < 130dp` 判定平板小网格（手机 2×2 均 ≥146dp，平板实测约 107dp，130dp 留足安全余量）；手机分支仅设 `setTextViewTextSize(DIP, 15f/12f × textScale)`，**不调用任何 `setViewPadding/Width/Height/Margin` 覆盖 API**，观感与原始设计一致。
+- 仅平板小网格分支按 `shrink = (height/140dp).coerceIn(0.72f, 1f)` 等比收缩标题/艺术家字号（107dp → 0.764 倍），并按序压缩上下 padding、两处 marginTop、封面、按钮行，保证底部三键完整显示。
+- 4×2 / 2×1 字号与圆角全部不动。

@@ -654,13 +654,13 @@ private fun XiaomiWidgetStaggerCard(
     Card(
         cornerRadius = 20.dp,
         modifier = Modifier.fillMaxWidth(),
-        insideMargin = PaddingValues(12.dp),
+        insideMargin = PaddingValues(20.dp),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val previewWidth = minOf(maxWidth, WidgetPreviewMaxWidth)
             val previewHeight = previewWidth / WidgetPreviewRatio4x2
-            // 预览区不加额外上下留白：卡片四边统一 12dp 内边距，预览上边距 = 左右边距 = 底部文字下边距；
-            // 预览与下方文字行之间也留 12dp，瀑布流错落仅来自各组件自身预览比例。
+            // 预览区不加额外上下留白：卡片四边统一 20dp 内边距，预览向内缩、留足呼吸，
+            // 预览上边距 = 左右边距 = 底部文字下边距 = 预览与文字行间距；错落仅来自各组件自身预览比例。
             Column(Modifier.fillMaxWidth()) {
                 val previewSize = widgetPreviewSize(kind, previewWidth, previewHeight)
                 Box(
@@ -687,7 +687,7 @@ private fun XiaomiWidgetStaggerCard(
                     }
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(20.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,

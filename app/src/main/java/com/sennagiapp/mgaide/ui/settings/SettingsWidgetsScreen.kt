@@ -6,26 +6,35 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -35,18 +44,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sennagiapp.mgaide.ui.components.LocalSecondaryPageBackdrop
@@ -65,11 +82,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import top.yukonga.miuix.kmp.basic.Button
+import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+
+// ── 页面几何：1:1 对齐 Nexio 课程表小组件引导页（WidgetIntroScreen.kt） ──
 
 /** 预览卡固定物理宽度：与真机 4×2 组件同量级，平板也不跟着屏宽放大。 */
 private val WidgetPreviewMaxWidth = 340.dp
@@ -77,24 +96,37 @@ private val WidgetPreviewMaxWidth = 340.dp
 /** 4×2 组件预览统一宽高比 */
 private const val WidgetPreviewRatio4x2 = 2.15f
 
-/** 翻转卡模糊出血：RenderEffect 会裁到图层边界 */
+/** 预览卡上下的内边距（dp） */
+private val WidgetPreviewVerticalPadding = 12.dp
+
+/** 翻转卡最大模糊半径（dp），翻转进度越过起始阈值后 0 → 此值线性渐入 */
+private val WidgetPreviewFlipBlurRadius = 8.dp
+
+/** 模糊起始阈值：翻转进度（0–1）小于此值完全清晰，越过后才开始加模糊 */
+private const val WidgetPreviewBlurStartProgress = 0.12f
+
+/** 模糊出血（dp）：RenderEffect 会把图层强制裁到自身边界 */
 private val WidgetPreviewBlurBleed = 8.dp
 
-/** 说明文字 / 适应布局选择器与预览卡共用一条列宽 */
-private data class WidgetGalleryEntry(
-    val key: String,
-    val ratio: Float,
-    val title: String,
-    val stateKey: String,
-    val compact: Boolean = false,
-)
+/** 说明文字相对页边距再内缩的一点余量 */
+private val WidgetIntroFeatureInset = 18.dp
+
+/** 列表底部留白：给固定底部的「添加到桌面」按钮让位（Nexio 同款 120dp） */
+private val WidgetIntroBottomSpacer = 120.dp
+
+/** 小米小组件页的两页：0 = 2×2，1 = 4×2 */
+private const val XIAOMI_PAGE_COMPACT = 0
+private const val XIAOMI_PAGE_WIDE = 1
+
+/** 预览种类：决定尺寸与内容版式（安卓手机 4×2 / 大屏 Pad 2×1 / 小米 2×2 / 小米 4×2） */
+private enum class WidgetPreviewKind { WIDE_4X2, PAD_2X1, XIAOMI_2X2, XIAOMI_4X2 }
 
 /**
  * 设置 → 小组件 → 桌面小组件（原有安卓小组件）。
  *
- * 上方是播放控制小部件的实拍预览（手机 4×2 / 平板 Pad 2×1，按设备只展示对应的那一个），
- * 中间是外观设置卡（深浅模式 / 字号 / 背景模式 / 小组件适应布局），
- * 下方是「添加到桌面」的一键添加行与说明。外观改动写到 [WidgetStyleStore] 并刷新桌面。
+ * 版式 1:1 照搬 Nexio 课程表小组件引导页：居中预览卡（翻页 3D 翻转 + 边缘模糊）→ 指示器 →
+ * 「自定义」胶囊（全屏自定义浮层）→ 「–」前缀特性列表 → 底部白色「小组件适应布局」选择卡 →
+ * 固定底部实色「添加到桌面」按钮。预览按机型只展示对应的那一个（手机 4×2 / 大屏 Pad 2×1）。
  */
 @Composable
 internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
@@ -118,31 +150,13 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
     // 小部件只保留手机 4×2（播放控制）与平板 2×1（播放控制(Pad)），按当前设备只展示对应的那一个。
     // 判据与播放界面「平板横屏」同源：短边 ≥ 600dp 即大屏。
     val isLargeScreen = LocalConfiguration.current.smallestScreenWidthDp >= 600
-    val pages = remember(isLargeScreen) {
-        if (isLargeScreen) {
-            listOf(
-                WidgetGalleryEntry(
-                    WidgetStyleStore.KEY_PLAYER,
-                    2f,
-                    tr("播放控制(Pad)", ja = "再生コントロール(Pad)", en = "Playback control (Pad)", hk = "播放控制(Pad)"),
-                    "player_pad",
-                    compact = true,
-                ),
-            )
-        } else {
-            listOf(
-                WidgetGalleryEntry(
-                    WidgetStyleStore.KEY_PLAYER,
-                    WidgetPreviewRatio4x2,
-                    tr("播放控制", ja = "再生コントロール", en = "Playback control", hk = "播放控制"),
-                    "player",
-                ),
-            )
-        }
+    val kinds = remember(isLargeScreen) {
+        if (isLargeScreen) listOf(WidgetPreviewKind.PAD_2X1)
+        else listOf(WidgetPreviewKind.WIDE_4X2)
     }
-    val pagerState = rememberPagerState(pageCount = { pages.size })
+    val pagerState = rememberPagerState(pageCount = { kinds.size })
 
-    // 外观变更计数：融合列表改档后自增，逼预览重读（key 不变只靠 remember 刷不出来）
+    // 外观变更计数：改档后自增，逼预览重读（key 不变只靠 remember 刷不出来）
     var appearanceRevision by remember { mutableIntStateOf(0) }
 
     var layoutMode by remember { mutableIntStateOf(WidgetStyleStore.loadLayoutMode(context)) }
@@ -189,237 +203,188 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
             MusicWidgetCore.cachedCover(context)?.asImageBitmap()
         }
     }
+    val previewTitle = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名")
 
-    Box(Modifier.fillMaxSize()) {
-        SettingsSecondaryPage(
-            title = tr("桌面小组件", ja = "ホーム画面ウィジェット", en = "Home screen widgets", hk = "桌面小組件"),
-            onBack = onBack,
-            showLargeTitle = true,
-        ) {
-            item {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                ) {
-                    // 预览卡与说明列共用同一条 340dp 限宽；只有可用宽度不足时才收敛
-                    val availableWidth = maxWidth - 32.dp
-                    val previewWidth = if (availableWidth < WidgetPreviewMaxWidth) {
-                        availableWidth.coerceAtLeast(160.dp)
-                    } else {
-                        WidgetPreviewMaxWidth
-                    }
-                    val previewHeight = previewWidth / WidgetPreviewRatio4x2
-                    val slotWidth = previewWidth + WidgetPreviewBlurBleed * 2
-                    val slotHeight = previewHeight + WidgetPreviewBlurBleed * 2
-
-                    HorizontalPager(
-                        state = pagerState,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(slotHeight + 24.dp),
-                        contentPadding = PaddingValues(
-                            horizontal = ((maxWidth - slotWidth) / 2).coerceAtLeast(0.dp)
-                        ),
-                        pageSpacing = 8.dp,
-                        beyondViewportPageCount = 1,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) { page ->
-                        val spec = pages[page]
-                        // 紧凑规格按真实落点给预览：2×1 是横条
-                        val pagePreviewWidth = if (spec.compact) previewWidth * 0.58f else previewWidth
-                        val pagePreviewHeight = when {
-                            spec.compact && spec.ratio <= 1f -> pagePreviewWidth
-                            spec.compact -> pagePreviewWidth / 2f
-                            else -> pagePreviewWidth / WidgetPreviewRatio4x2
-                        }
-                        val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
-                        val offset = (position - page).coerceIn(-1f, 1f)
-                        val absOffset = abs(offset)
-                        val blurProgress = ((absOffset - 0.12f) / 0.88f).coerceIn(0f, 1f)
-
-                        val pageStyle = remember(spec.stateKey, appearanceRevision) {
-                            WidgetStyleStore.loadStyle(context, spec.key)
-                        }
-                        val systemDark = isSystemInDarkTheme()
-                        val pageDark = remember(pageStyle.themeMode, cover) {
-                            when (pageStyle.themeMode) {
-                                WidgetStyleStore.ThemeMode.DARK -> true
-                                WidgetStyleStore.ThemeMode.LIGHT -> false
-                                WidgetStyleStore.ThemeMode.FOLLOW_PLAYER ->
-                                    WidgetStyleStore.resolvePlayerThemeDark(context, systemDark)
-                                WidgetStyleStore.ThemeMode.FOLLOW_SYSTEM -> cover?.let { image ->
-                                    runCatching {
-                                        WidgetStyleStore.measureLightness(image.asAndroidBitmap())
-                                            ?.let { light -> !light }
-                                    }.getOrNull()
-                                } ?: systemDark
-                            }
-                        }
-
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(slotWidth)
-                                    .height(slotHeight)
-                                    .graphicsLayer {
-                                        cameraDistance = 48f * density
-                                        rotationY = -offset * 56f
-                                        val scale = 1f - 0.2f * absOffset
-                                        scaleX = scale
-                                        scaleY = scale
-                                    }
-                                    .then(
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurProgress > 0.01f) {
-                                            Modifier.blur((blurProgress * 8f).dp)
-                                        } else Modifier
-                                    )
-                                    .padding(WidgetPreviewBlurBleed),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(pagePreviewWidth, pagePreviewHeight)
-                                ) {
-                                    WidgetPreview(
-                                        widgetKey = spec.key,
-                                        style = pageStyle,
-                                        dark = pageDark,
-                                        title = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名"),
-                                        isPlaying = true,
-                                        cover = cover,
-                                        layoutMode = layoutMode,
-                                        compact = spec.compact,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            item {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(4.dp))
-                    WidgetPagerIndicator(pagerState = pagerState, pageCount = pages.size)
-                    Spacer(Modifier.height(24.dp))
-                }
-            }
-
-            // 融合型列表：深浅模式 / 字号 / 背景模式 / 适应布局
-            item {
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    Column(Modifier.fillMaxWidth()) {
-                        WidgetSettingDropdownRow(
-                            title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
-                            summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
-                            valueText = themeModeLabel(themeMode),
-                            options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
-                            onPick = { applyAppearance(theme = it) },
-                        )
-                        // 平板那张 2×1 紧凑小部件不做字号/留白调节，这两项只在手机显示。
-                        if (!isLargeScreen) {
-                            WidgetSettingDropdownRow(
-                                title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
-                                summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
-                                valueText = textScaleLabels[
-                                    (((textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, textScaleLabels.lastIndex)
-                                ],
-                                options = textScaleLabels.indices.map { i -> i to textScaleLabels[i] },
-                                onPick = { applyAppearance(scale = 0.8f + it * 0.05f) },
-                            )
-                        }
-                        WidgetSettingDropdownRow(
-                            title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                            summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
-                            valueText = backgroundModeLabel(backgroundMode),
-                            options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
-                            onPick = { applyAppearance(bg = it) },
-                        )
-                        if (!isLargeScreen) {
-                            WidgetSettingDropdownRow(
-                                title = tr("小组件适应布局", ja = "レイアウトに合わせる", en = "Fit layout", hk = "小組件適應佈局"),
-                                summary = tr("按桌面格子调整卡片上下留白", ja = "ホーム画面のグリッドに合わせて余白を調整", en = "Adjust card padding to fit the home grid", hk = "按桌面格子調整卡片上下留白"),
-                                valueText = layoutLabels[layoutMode.coerceIn(0, layoutLabels.lastIndex)],
-                                options = layoutLabels.indices.map { it to layoutLabels[it] },
-                                onPick = { applyAppearance(mode = it) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 添加到桌面：一键添加行 + 手动添加说明
-            item {
-                SmallTitle(
-                    text = tr("添加到桌面", ja = "ホーム画面に追加", en = "Add to home screen", hk = "添加到桌面"),
-                    modifier = Modifier.padding(start = 16.dp).offset(x = (-16).dp),
-                )
-                Card(
-                    cornerRadius = 20.dp,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    insideMargin = PaddingValues(0.dp),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        ArrowPreference(
-                            title = tr("播放控制（4×2）", ja = "再生コントロール（4×2）", en = "Playback control (4×2)", hk = "播放控制（4×2）"),
-                            summary = tr(
-                                "原有安卓小组件：封面、歌名与播放控制",
-                                ja = "従来の Android ウィジェット：ジャケット・曲名・再生コントロール",
-                                en = "Original Android widget: artwork, title and playback controls",
-                                hk = "原有安卓小組件：封面、歌名與播放控制",
-                            ),
-                            onClick = { addWidget(compact = false) },
-                        )
-                        ArrowPreference(
-                            title = tr("播放控制（Pad 2×1）", ja = "再生コントロール（Pad 2×1）", en = "Playback control (Pad 2×1)", hk = "播放控制（Pad 2×1）"),
-                            summary = tr(
-                                "原有紧凑安卓小组件：小封面、歌名与播放控制",
-                                ja = "従来のコンパクト Android ウィジェット：小さなジャケット・曲名・再生コントロール",
-                                en = "Original compact Android widget: small artwork, title and playback controls",
-                                hk = "原有緊湊安卓小組件：小封面、歌名與播放控制",
-                            ),
-                            onClick = { addWidget(compact = true) },
-                        )
-                    }
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = tr(
-                        "长按桌面空白处 → 小部件 → 找到「VibeMus」，拖到桌面即可。",
-                        ja = "ホーム画面の空き場所を長押し → ウィジェット → 「VibeMus」を見つけてドラッグしてください。",
-                        en = "Long-press an empty spot → Widgets → find VibeMus and drag it to the home screen.",
-                        hk = "長按桌面空白處 → 小部件 → 找到「VibeMus」，拖到桌面即可。",
-                    ),
-                    fontSize = 13.sp,
-                    color = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    modifier = Modifier.padding(horizontal = 20.dp),
-                )
-                Spacer(Modifier.height(24.dp))
-            }
+    val features = remember(isLargeScreen) {
+        if (isLargeScreen) {
+            listOf(
+                tr(
+                    "Pad 2×1 桌面小组件",
+                    ja = "Pad 2×1 ホーム画面ウィジェット",
+                    en = "Pad 2×1 home screen widget",
+                    hk = "Pad 2×1 桌面小組件",
+                ) to tr(
+                    "占用桌面 2 列 × 1 行，紧凑横条，适合平板桌面",
+                    ja = "ホーム画面の 2 列 × 1 行を使うコンパクトな横長バー。タブレットのホーム画面に最適",
+                    en = "Takes 2 columns × 1 row — a compact bar made for tablet home screens",
+                    hk = "佔用桌面 2 列 × 1 行，緊湊橫條，適合平板桌面",
+                ),
+                tr(
+                    "紧凑的播放控制",
+                    ja = "コンパクトな再生コントロール",
+                    en = "Compact playback controls",
+                    hk = "緊湊嘅播放控制",
+                ) to tr(
+                    "小封面、歌名与播放状态，支持上一首、播放 / 暂停、下一首",
+                    ja = "小さなジャケット・曲名・再生状態を表示し、前へ・再生／一時停止・次へを操作できます",
+                    en = "Small artwork, title and playback state, with previous, play / pause and next controls",
+                    hk = "小封面、歌名與播放狀態，支援上一首、播放 / 暫停、下一首",
+                ),
+                tr(
+                    "外观随心调整",
+                    ja = "外観を自由に調整",
+                    en = "Make it yours",
+                    hk = "外觀隨心調整",
+                ) to tr(
+                    "支持深浅模式与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
+                    ja = "ダーク／ライトと 3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
+                    en = "Supports color mode and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
+                    hk = "支援深淺模式與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
+                ),
+            )
+        } else {
+            listOf(
+                tr(
+                    "4×2 桌面小组件",
+                    ja = "4×2 ホーム画面ウィジェット",
+                    en = "4×2 home screen widget",
+                    hk = "4×2 桌面小組件",
+                ) to tr(
+                    "占用桌面 4 列 × 2 行，横向大卡片，信息一目了然",
+                    ja = "ホーム画面の 4 列 × 2 行を使う横長カード。情報がひと目でわかります",
+                    en = "Takes 4 columns × 2 rows on the home screen — a wide card with everything at a glance",
+                    hk = "佔用桌面 4 列 × 2 行，橫向大卡片，資訊一目了然",
+                ),
+                tr(
+                    "完整的播放控制",
+                    ja = "充実の再生コントロール",
+                    en = "Full playback controls",
+                    hk = "完整嘅播放控制",
+                ) to tr(
+                    "显示封面、歌名与播放状态，支持上一首、播放 / 暂停、下一首",
+                    ja = "ジャケット・曲名・再生状態を表示し、前へ・再生／一時停止・次へを操作できます",
+                    en = "Shows artwork, title and playback state, with previous, play / pause and next controls",
+                    hk = "顯示封面、歌名與播放狀態，支援上一首、播放 / 暫停、下一首",
+                ),
+                tr(
+                    "右上角妙播按钮",
+                    ja = "右上のキャストボタン",
+                    en = "Top-right cast button",
+                    hk = "右上角妙播按鈕",
+                ) to tr(
+                    "点击打开 VibeMus；连接耳机、音箱等设备时自动显示对应设备图标",
+                    ja = "タップで VibeMus を開きます。イヤホンやスピーカーなどを接続しているときは、その機器のアイコンに切り替わります",
+                    en = "Tap to open VibeMus. When headphones, speakers or other devices are connected, it shows the matching device icon",
+                    hk = "點擊開啟 VibeMus；連接耳機、喇叭等裝置時自動顯示對應裝置圖示",
+                ),
+                tr(
+                    "外观随心调整",
+                    ja = "外観を自由に調整",
+                    en = "Make it yours",
+                    hk = "外觀隨心調整",
+                ) to tr(
+                    "支持深浅模式、字号缩放与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
+                    ja = "ダーク／ライト、文字サイズ、3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
+                    en = "Supports color mode, text size and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
+                    hk = "支援深淺模式、字號縮放與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
+                ),
+                tr(
+                    "适配桌面网格",
+                    ja = "ホーム画面のグリッドに合わせる",
+                    en = "Fits your home grid",
+                    hk = "適配桌面網格",
+                ) to tr(
+                    "在页面底部选择标准、4×6、4×7 等布局，按桌面格子微调卡片上下留白",
+                    ja = "ページ下部で標準・4×6・4×7 などのレイアウトを選び、ホーム画面のグリッドに合わせて上下の余白を微調整できます",
+                    en = "Pick Standard, 4×6, 4×7 and more at the bottom to fine-tune the card's vertical padding for your grid",
+                    hk = "在頁面底部選擇標準、4×6、4×7 等佈局，按桌面格子微調卡片上下留白",
+                ),
+            )
         }
+    }
+
+    WidgetIntroPage(
+        title = tr("桌面小组件", ja = "ホーム画面ウィジェット", en = "Home screen widgets", hk = "桌面小組件"),
+        onBack = onBack,
+        pagerState = pagerState,
+        kinds = kinds,
+        style = baseStyle,
+        cover = cover,
+        onAddToHome = { addWidget(compact = isLargeScreen) },
+        features = features,
+        onApplyStyle = { applied ->
+            applyAppearance(
+                mode = applied.layoutMode,
+                theme = applied.themeMode,
+                scale = applied.textScale,
+                bg = applied.backgroundMode,
+            )
+        },
+        paddingSelector = if (!isLargeScreen) {
+            {
+                Card(
+                    cornerRadius = 20.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                    insideMargin = PaddingValues(0.dp),
+                ) {
+                    WidgetSettingDropdownRow(
+                        title = tr("小组件适应布局", ja = "レイアウトに合わせる", en = "Fit layout", hk = "小組件適應佈局"),
+                        valueText = layoutLabels[layoutMode.coerceIn(0, layoutLabels.lastIndex)],
+                        options = layoutLabels.indices.map { it to layoutLabels[it] },
+                        onPick = { applyAppearance(mode = it) },
+                    )
+                }
+            }
+        } else null,
+        customizeContent = { draft, update ->
+            WidgetSettingDropdownRow(
+                title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
+                summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
+                valueText = themeModeLabel(draft.themeMode),
+                options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
+                onPick = { update(draft.copy(themeMode = it)) },
+            )
+            // 平板那张 2×1 紧凑小部件不做字号/留白调节，这两项只在手机显示。
+            if (!isLargeScreen) {
+                WidgetSettingDropdownRow(
+                    title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
+                    summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
+                    valueText = textScaleLabels[
+                        (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, textScaleLabels.lastIndex)
+                    ],
+                    options = textScaleLabels.indices.map { i -> i to textScaleLabels[i] },
+                    onPick = { update(draft.copy(textScale = 0.8f + it * 0.05f)) },
+                )
+            }
+            WidgetSettingDropdownRow(
+                title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
+                summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
+                valueText = backgroundModeLabel(draft.backgroundMode),
+                options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
+                onPick = { update(draft.copy(backgroundMode = it)) },
+            )
+        },
+    ) { page, pageStyle, dark, modifier ->
+        WidgetPreviewForKind(
+            kind = kinds[page],
+            style = pageStyle,
+            dark = dark,
+            title = previewTitle,
+            artist = "",
+            cover = cover,
+            modifier = modifier,
+        )
     }
 }
 
 /**
  * 设置 → 小组件 → 小米小组件。
  *
- * 上方是小米 4×2 小组件实拍预览（与安卓 4×2 同一套版式，复用 [WidgetPreview]），
- * 中间是外观设置卡（深浅模式 / 背景模式，不含字号与适应布局），下方是小米桌面专属
- * 2×2 / 4×2 的一键添加行；权限不足时先跳 MIUI
- * 权限编辑页（或应用详情页），回来后自动重试一次。
+ * 版式与安卓页同一套（[WidgetIntroPage]），差异按用户口径：
+ *  - 小米有两个样式（2×2 / 4×2），预览区左右横滑切换、下方跑动胶囊指示器跟手（照抄 Nexio）；
+ *  - 小米没有「小组件适应布局」选择器（不抄）；外观只有深浅模式与背景模式；
+ *  - 底部「添加到桌面」按当前预览页添加对应样式；权限不足时先跳 MIUI 权限编辑页
+ *    （或应用详情页），回来后自动重试一次。
  */
 @Composable
 internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
@@ -480,6 +445,9 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         showRequestResult(result)
     }
 
+    val kinds = remember { listOf(WidgetPreviewKind.XIAOMI_2X2, WidgetPreviewKind.XIAOMI_4X2) }
+    val pagerState = rememberPagerState(pageCount = { kinds.size })
+
     // 外观变更计数：改档后自增，逼预览重读
     var appearanceRevision by remember { mutableIntStateOf(0) }
     val baseStyle = remember(appearanceRevision) {
@@ -503,139 +471,459 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     }
 
     val title = remember(appearanceRevision) { MusicWidgetCore.stateTitle(context) }
+    val artist = remember(appearanceRevision) { MusicWidgetCore.stateArtist(context) }
     val cover by produceState<ImageBitmap?>(null, appearanceRevision) {
         value = withContext(Dispatchers.IO) {
             MusicWidgetCore.cachedCover(context)?.asImageBitmap()
         }
     }
-    val systemDark = isSystemInDarkTheme()
-    val pageDark = remember(themeMode, cover) {
-        when (themeMode) {
-            WidgetStyleStore.ThemeMode.DARK -> true
-            WidgetStyleStore.ThemeMode.LIGHT -> false
-            WidgetStyleStore.ThemeMode.FOLLOW_PLAYER ->
-                WidgetStyleStore.resolvePlayerThemeDark(context, systemDark)
-            WidgetStyleStore.ThemeMode.FOLLOW_SYSTEM -> cover?.let { image ->
-                runCatching {
-                    WidgetStyleStore.measureLightness(image.asAndroidBitmap())
-                        ?.let { light -> !light }
-                }.getOrNull()
-            } ?: systemDark
-        }
+    val previewTitle = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名")
+    val previewArtist = artist ?: tr("未知艺术家", ja = "不明なアーティスト", en = "Unknown artist", hk = "未知藝術家")
+    // 小米小组件固定基准字号、不套适应布局留白：两页都用这份样式
+    val previewStyle = baseStyle.copy(textScale = 1f, layoutMode = 0)
+
+    val features = remember {
+        listOf(
+            tr(
+                "2×2 与 4×2 两种样式",
+                ja = "2×2 と 4×2 の 2 スタイル",
+                en = "Two styles: 2×2 and 4×2",
+                hk = "2×2 與 4×2 兩種樣式",
+            ) to tr(
+                "左右滑动上方预览即可切换：2×2 方形卡片紧凑省位，4×2 横向卡片信息更全",
+                ja = "上のプレビューを左右にスワイプして切り替え。2×2 は省スペースな正方形、4×2 は情報量の多い横長カードです",
+                en = "Swipe the preview above to switch: the 2×2 square card is compact, the 4×2 wide card shows more",
+                hk = "左右滑動上方預覽即可切換：2×2 方形卡片緊湊慳位，4×2 橫向卡片資訊更齊",
+            ),
+            tr(
+                "2×2 播放控件",
+                ja = "2×2 再生コントロール",
+                en = "2×2 player",
+                hk = "2×2 播放控件",
+            ) to tr(
+                "左上小封面 + 歌名 / 艺术家 + 播放控制，右上角妙播按钮，版式对齐小米控制中心音乐卡",
+                ja = "左上に小さなジャケット＋曲名・アーティスト＋再生コントロール、右上にキャストボタン。Xiaomi コントロールセンターの音楽カードに合わせたレイアウト",
+                en = "Small artwork, title / artist and controls, with a cast button at top right — laid out like the Xiaomi Control Center music card",
+                hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，右上角妙播按鈕，版式對齊小米控制中心音樂卡",
+            ),
+            tr(
+                "4×2 播放控件",
+                ja = "4×2 再生コントロール",
+                en = "4×2 player",
+                hk = "4×2 播放控件",
+            ) to tr(
+                "封面、歌名、播放状态与完整播放控制，右上角妙播按钮，与安卓 4×2 同款版式",
+                ja = "ジャケット・曲名・再生状態・再生コントロール一式と右上のキャストボタン。Android 4×2 と同じレイアウト",
+                en = "Artwork, title, playback state and full controls, plus the top-right cast button — same layout as the Android 4×2 widget",
+                hk = "封面、歌名、播放狀態與完整播放控制，右上角妙播按鈕，與安卓 4×2 同款版式",
+            ),
+            tr(
+                "外观随心调整",
+                ja = "外観を自由に調整",
+                en = "Make it yours",
+                hk = "外觀隨心調整",
+            ) to tr(
+                "支持深浅模式与三档背景（模糊封面 / 取色流光 / 彩色流光），点「自定义」即可调整",
+                ja = "ダーク／ライトと 3 種類の背景（ぼかしカバー／取色流光／カラフル流光）に対応。「カスタマイズ」から変更できます",
+                en = "Supports color mode and three backgrounds (blurred cover / tone glow / colorful glow) — tap Customize to adjust",
+                hk = "支援深淺模式與三檔背景（模糊封面 / 取色流光 / 彩色流光），點「自訂」即可調整",
+            ),
+            tr(
+                "一键添加到小米桌面",
+                ja = "Xiaomi ホームにワンタップで追加",
+                en = "One-tap add to Xiaomi Home",
+                hk = "一鍵添加到小米桌面",
+            ) to tr(
+                "点下方「添加到桌面」即可添加当前预览的样式，背景与已添加的小组件实时同步",
+                ja = "下の「ホーム画面に追加」で表示中のスタイルを追加。背景は追加済みのウィジェットとリアルタイムに同期します",
+                en = "Tap Add to home screen below to add the style you're previewing — its background stays in sync with your widgets",
+                hk = "點下方「添加到桌面」即可添加目前預覽的樣式，背景與已加入的小組件即時同步",
+            ),
+        )
     }
 
-    SettingsSecondaryPage(
+    WidgetIntroPage(
         title = tr("小米小组件", ja = "Xiaomi ウィジェット", en = "Xiaomi widgets", hk = "小米小組件"),
         onBack = onBack,
-        showLargeTitle = true,
-    ) {
-        item {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                val availableWidth = maxWidth - 32.dp
-                val previewWidth = if (availableWidth < WidgetPreviewMaxWidth) {
-                    availableWidth.coerceAtLeast(160.dp)
-                } else {
-                    WidgetPreviewMaxWidth
-                }
-                val previewHeight = previewWidth / WidgetPreviewRatio4x2
+        pagerState = pagerState,
+        kinds = kinds,
+        style = previewStyle,
+        cover = cover,
+        onAddToHome = { addWidget(compact = pagerState.currentPage == XIAOMI_PAGE_COMPACT) },
+        features = features,
+        onApplyStyle = { applied ->
+            applyAppearance(theme = applied.themeMode, bg = applied.backgroundMode)
+        },
+        customizeContent = { draft, update ->
+            WidgetSettingDropdownRow(
+                title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
+                summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
+                valueText = themeModeLabel(draft.themeMode),
+                options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
+                onPick = { update(draft.copy(themeMode = it)) },
+            )
+            WidgetSettingDropdownRow(
+                title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
+                summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
+                valueText = backgroundModeLabel(draft.backgroundMode),
+                options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
+                onPick = { update(draft.copy(backgroundMode = it)) },
+            )
+        },
+    ) { page, pageStyle, dark, modifier ->
+        WidgetPreviewForKind(
+            kind = kinds[page],
+            style = pageStyle,
+            dark = dark,
+            title = previewTitle,
+            artist = previewArtist,
+            cover = cover,
+            modifier = modifier,
+        )
+    }
+}
+
+/** 按预览种类分发到对应的小部件预览（页面与自定义浮层共用同一份，逐像素重合）。 */
+@Composable
+private fun WidgetPreviewForKind(
+    kind: WidgetPreviewKind,
+    style: WidgetStyleStore.Style,
+    dark: Boolean,
+    title: String,
+    artist: String,
+    cover: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    when (kind) {
+        WidgetPreviewKind.WIDE_4X2 -> WidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            title = title,
+            isPlaying = true,
+            cover = cover,
+            layoutMode = style.layoutMode,
+            compact = false,
+            modifier = modifier,
+        )
+        WidgetPreviewKind.PAD_2X1 -> WidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            title = title,
+            isPlaying = true,
+            cover = cover,
+            layoutMode = style.layoutMode,
+            compact = true,
+            modifier = modifier,
+        )
+        WidgetPreviewKind.XIAOMI_4X2 -> WidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            title = title,
+            isPlaying = true,
+            cover = cover,
+            layoutMode = 0,
+            compact = false,
+            modifier = modifier,
+        )
+        WidgetPreviewKind.XIAOMI_2X2 -> XiaomiCompactWidgetPreview(
+            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            style = style,
+            dark = dark,
+            title = title,
+            artist = artist,
+            isPlaying = true,
+            cover = cover,
+            modifier = modifier,
+        )
+    }
+}
+
+/** 预览尺寸：4×2 用槽位宽高；Pad 2×1 是 0.58 倍宽的横条；小米 2×2 正方形边长 = 4×2 槽位高度。 */
+private fun widgetPreviewSize(kind: WidgetPreviewKind, previewWidth: Dp, previewHeight: Dp): DpSize = when (kind) {
+    WidgetPreviewKind.WIDE_4X2, WidgetPreviewKind.XIAOMI_4X2 -> DpSize(previewWidth, previewHeight)
+    WidgetPreviewKind.PAD_2X1 -> DpSize(previewWidth * 0.58f, previewWidth * 0.58f / 2f)
+    WidgetPreviewKind.XIAOMI_2X2 -> DpSize(previewHeight, previewHeight)
+}
+
+/**
+ * 小组件引导页通用骨架：1:1 复刻 Nexio `WidgetIntroRoute` + `WidgetIntroScreen` 的整体结构。
+ *
+ * 自上而下：居中预览卡（横向翻页 + 3D 翻转 + 边缘模糊）→ 跑动胶囊指示器 → 「自定义」胶囊 →
+ * 「–」前缀特性列表 →（可选）底部白色选择卡 → 列表底部 120dp 留白；
+ * 页面最底部固定一颗实色、无柔性反馈的「添加到桌面」按钮。
+ * 点「自定义」进入 Nexio 同款全屏自定义浮层（小部件移到屏幕中央 + 压屏 + 取消/应用）。
+ */
+@Composable
+private fun WidgetIntroPage(
+    title: String,
+    onBack: () -> Unit,
+    pagerState: PagerState,
+    kinds: List<WidgetPreviewKind>,
+    style: WidgetStyleStore.Style,
+    cover: ImageBitmap?,
+    onAddToHome: () -> Unit,
+    features: List<Pair<String, String>>,
+    onApplyStyle: (WidgetStyleStore.Style) -> Unit,
+    customizeContent: @Composable (WidgetStyleStore.Style, (WidgetStyleStore.Style) -> Unit) -> Unit,
+    paddingSelector: (@Composable () -> Unit)? = null,
+    preview: @Composable (page: Int, style: WidgetStyleStore.Style, dark: Boolean, modifier: Modifier) -> Unit,
+) {
+    val pageCount = kinds.size
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    // 页边距口径与 Nexio 一致：平板（宽 ≥ 600dp）20dp，手机 16dp
+    val horizontalPadding = if (LocalConfiguration.current.screenWidthDp >= 600) 20.dp else 16.dp
+    val pageDark = rememberWidgetDark(context, style.themeMode, cover)
+    // 各页小部件此刻在屏幕（root）上的矩形：自定义浮层从这里起步，首帧与页面预览逐像素重合
+    val widgetBounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    var customizeRequest by remember { mutableStateOf<WidgetCustomizeRequest?>(null) }
+    // 浮层已将小部件送回原位但尚未移除，此时放行页面内的预览
+    var customizeSettled by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxSize()) {
+        SettingsSecondaryPage(
+            title = title,
+            onBack = onBack,
+            showLargeTitle = true,
+            floatingBottomContent = { _, _ ->
                 Box(
                     modifier = Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-                    contentAlignment = Alignment.Center,
+                        .navigationBarsPadding()
+                        .padding(
+                            start = horizontalPadding + 16.dp,
+                            end = horizontalPadding + 16.dp,
+                            bottom = 20.dp,
+                        ),
                 ) {
-                    // 小米 4×2 与安卓 4×2 共用同一套版式与背景合成，预览直接复用 WidgetPreview；
-                    // 小米 4×2 固定基准字号、不套适应布局留白，所以 textScale 固定 1f、layoutMode 固定 0。
-                    WidgetPreview(
-                        widgetKey = WidgetStyleStore.KEY_PLAYER,
-                        style = baseStyle.copy(textScale = 1f, layoutMode = 0),
-                        dark = pageDark,
-                        title = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名"),
-                        isPlaying = true,
-                        cover = cover,
-                        layoutMode = 0,
-                        compact = false,
-                        modifier = Modifier.size(previewWidth, previewHeight),
-                    )
+                    // 实色按钮、无柔性反馈：不套 pressable/SinkFeedback，indication = null
+                    Button(
+                        onClick = onAddToHome,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp),
+                        colors = ButtonDefaults.buttonColorsPrimary(),
+                        cornerRadius = 25.dp,
+                        indication = null,
+                    ) {
+                        Text(
+                            text = tr("添加到桌面", ja = "ホーム画面に追加", en = "Add to home screen", hk = "添加到桌面"),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                        )
+                    }
+                }
+            },
+        ) {
+            item {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        // 一列内容 = 小部件预览宽度。用父容器实测宽度而不是屏幕宽度
+                        val availableWidth = maxWidth - horizontalPadding * 2
+                        val previewWidth = if (availableWidth < WidgetPreviewMaxWidth) {
+                            availableWidth.coerceAtLeast(160.dp)
+                        } else {
+                            WidgetPreviewMaxWidth
+                        }
+                        val previewHeight = previewWidth / WidgetPreviewRatio4x2
+                        val slotWidth = previewWidth + WidgetPreviewBlurBleed * 2
+                        val slotHeight = previewHeight + WidgetPreviewBlurBleed * 2
+                        // 槽位高（含出血）+ 上下各 4dp（12dp 预览留白 − 8dp 出血）
+                        val pagerHeight = slotHeight + (WidgetPreviewVerticalPadding - WidgetPreviewBlurBleed) * 2
+
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(pagerHeight),
+                            beyondViewportPageCount = 1,
+                            userScrollEnabled = pageCount > 1,
+                        ) { page ->
+                            val position = pagerState.currentPage + pagerState.currentPageOffsetFraction
+                            val offset = (position - page).coerceIn(-1f, 1f)
+                            val absOffset = abs(offset)
+                            val blurProgress = ((absOffset - WidgetPreviewBlurStartProgress) /
+                                (1f - WidgetPreviewBlurStartProgress)).coerceIn(0f, 1f)
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(
+                                        horizontal = horizontalPadding - WidgetPreviewBlurBleed,
+                                        vertical = WidgetPreviewVerticalPadding - WidgetPreviewBlurBleed,
+                                    ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(slotWidth)
+                                        .height(slotHeight)
+                                        .graphicsLayer {
+                                            cameraDistance = 48f * density
+                                            rotationY = -offset * 56f
+                                            val scale = 1f - 0.2f * absOffset
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                        .then(
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && blurProgress > 0.01f) {
+                                                Modifier.blur((blurProgress * WidgetPreviewFlipBlurRadius.value).dp)
+                                            } else Modifier
+                                        )
+                                        .padding(WidgetPreviewBlurBleed),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(widgetPreviewSize(kinds[page], previewWidth, previewHeight))
+                                            .onGloballyPositioned { coords ->
+                                                widgetBounds[page] = coords.boundsInRoot()
+                                            }
+                                            .graphicsLayer {
+                                                alpha = if (page == customizeRequest?.page && !customizeSettled) 0f else 1f
+                                            },
+                                    ) {
+                                        preview(page, style, pageDark, Modifier.fillMaxSize())
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (pageCount > 1) {
+                        Spacer(Modifier.height(4.dp))
+                        WidgetPagerIndicator(pagerState = pagerState, pageCount = pageCount)
+                        Spacer(Modifier.height(16.dp))
+                    } else {
+                        Spacer(Modifier.height(16.dp))
+                    }
+
+                    // 「自定义」入口：与 Nexio 同款 36dp 胶囊，点开全屏自定义浮层
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .clickable(role = Role.Button) {
+                                val page = pagerState.currentPage
+                                val bounds = widgetBounds[page]
+                                if (bounds != null) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    customizeSettled = false
+                                    customizeRequest = WidgetCustomizeRequest(page = page, bounds = bounds)
+                                }
+                            }
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // 特性列表：短横线前缀 + 标题 + 说明（Nexio FeatureItem 同款）
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = horizontalPadding + WidgetIntroFeatureInset),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        features.forEach { (featureTitle, featureDesc) ->
+                            WidgetFeatureItem(featureTitle, featureDesc)
+                        }
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // 底部白色选择卡（仅安卓原生页：小组件适应布局）
+                    if (paddingSelector != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = horizontalPadding)
+                        ) {
+                            paddingSelector()
+                        }
+                    }
+
+                    Spacer(Modifier.height(WidgetIntroBottomSpacer))
                 }
             }
         }
 
-        item { Spacer(Modifier.height(16.dp)) }
-
-        // 外观设置：深浅模式 / 背景模式（不含字号与适应布局）
-        item {
-            Card(
-                cornerRadius = 20.dp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    WidgetSettingDropdownRow(
-                        title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
-                        summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
-                        valueText = themeModeLabel(themeMode),
-                        options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
-                        onPick = { applyAppearance(theme = it) },
-                    )
-                    WidgetSettingDropdownRow(
-                        title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                        summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
-                        valueText = backgroundModeLabel(backgroundMode),
-                        options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
-                        onPick = { applyAppearance(bg = it) },
-                    )
-                }
-            }
-        }
-
-        item {
-            Spacer(Modifier.height(16.dp))
-            SmallTitle(
-                text = tr("添加到小米桌面", ja = "Xiaomi ホームに追加", en = "Add to Xiaomi Home", hk = "添加到小米桌面"),
-                modifier = Modifier.padding(start = 16.dp).offset(x = (-16).dp),
+        // 自定义浮层：铺满整屏（含状态栏），挂在页面外侧、盖住固定底部按钮
+        customizeRequest?.let { request ->
+            WidgetCustomizeOverlay(
+                request = request,
+                style = style,
+                cover = cover,
+                onApply = onApplyStyle,
+                onSettled = { customizeSettled = true },
+                onDismiss = {
+                    customizeRequest = null
+                    customizeSettled = false
+                },
+                customizeContent = customizeContent,
+                preview = preview,
             )
-            Card(
-                cornerRadius = 20.dp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                insideMargin = PaddingValues(0.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    ArrowPreference(
-                        title = tr("播放控件（2×2）", ja = "再生コントロール（2×2）", en = "Player (2×2)", hk = "播放控件（2×2）"),
-                        summary = tr(
-                            "左上小封面 + 歌名 / 艺术家 + 播放控制，背景与 4×2 同源",
-                            ja = "左上に小さなジャケット＋曲名・アーティスト＋再生コントロール、背景は 4×2 と共通",
-                            en = "Small artwork, title / artist and controls, with the same backgrounds as 4×2",
-                            hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，背景與 4×2 同源",
-                        ),
-                        onClick = { addWidget(compact = true) },
-                    )
-                    ArrowPreference(
-                        title = tr("播放控件（4×2）", ja = "再生コントロール（4×2）", en = "Player (4×2)", hk = "播放控件（4×2）"),
-                        summary = tr(
-                            "沿用 4×2 版式，支持深浅模式与背景模式",
-                            ja = "4×2 レイアウト、ダーク／ライトと背景モードに対応",
-                            en = "Same 4×2 layout, with color mode and background options",
-                            hk = "沿用 4×2 版式，支援深淺模式與背景模式",
-                        ),
-                        onClick = { addWidget(compact = false) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
 
-/** 跑动胶囊指示器：当前页拉长，滑动时连续收放，点一下跳页。 */
+/** 特性条目：短横线（primary，8×1dp 胶囊）+ 标题 16sp Medium + 说明 14sp（Nexio FeatureItem 同款）。 */
 @Composable
-private fun WidgetPagerIndicator(pagerState: androidx.compose.foundation.pager.PagerState, pageCount: Int) {
+private fun WidgetFeatureItem(title: String, description: String) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .padding(top = 7.dp)
+                .background(MiuixTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                color = MiuixTheme.colorScheme.onSurface,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = description,
+                fontSize = 14.sp,
+                color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+            )
+        }
+    }
+}
+
+/** 跑动胶囊指示器：当前页拉长，滑动时连续收放，点一下跳页（带触感）。只有一页时不显示。 */
+@Composable
+private fun WidgetPagerIndicator(pagerState: PagerState, pageCount: Int) {
+    if (pageCount <= 1) return
     val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
     val activeColor = MiuixTheme.colorScheme.primary
     val inactiveColor = MiuixTheme.colorScheme.onSurfaceVariantActions.copy(alpha = 0.12f)
     val dot = 6.dp
@@ -657,6 +945,7 @@ private fun WidgetPagerIndicator(pagerState: androidx.compose.foundation.pager.P
                         val width = dotPx + stretchPx * indicatorWeight(index, position)
                         if (offset.x >= left && offset.x <= left + width) {
                             if (index != pagerState.currentPage) {
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 scope.launch { pagerState.animateScrollToPage(index) }
                             }
                             break
@@ -688,11 +977,9 @@ private fun WidgetPagerIndicator(pagerState: androidx.compose.foundation.pager.P
     }
 }
 
-private fun pagerPosition(
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    pageCount: Int,
-): Float = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-    .coerceIn(0f, (pageCount - 1).coerceAtLeast(0).toFloat())
+private fun pagerPosition(pagerState: PagerState, pageCount: Int): Float =
+    (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+        .coerceIn(0f, (pageCount - 1).coerceAtLeast(0).toFloat())
 
 private fun indicatorWeight(index: Int, position: Float): Float =
     (1f - abs(position - index)).coerceIn(0f, 1f)
@@ -729,13 +1016,13 @@ private fun backgroundModeLabel(mode: WidgetStyleStore.BackgroundMode): String =
 }
 
 /**
- * 外观下拉行：title + summary，右侧当前值 + 箭头，点击弹玻璃下拉菜单。
+ * 外观下拉行：title + summary（可空），右侧当前值 + 箭头，点击弹玻璃下拉菜单。
  * 行样式、玻璃浮层、锚点跟随、展开/收起动画全部由 [MgGlassDropdownPreference] 负责。
  */
 @Composable
 private fun <T> WidgetSettingDropdownRow(
     title: String,
-    summary: String,
+    summary: String? = null,
     valueText: String,
     options: List<Pair<T, String>>,
     onPick: (T) -> Unit,

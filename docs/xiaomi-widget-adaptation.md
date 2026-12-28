@@ -412,3 +412,26 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
   - 设置页 4×2 实拍预览（`WidgetPreview.kt` 的 `PlayerPreviewBody`）同步新增 `PreviewOpenAppButton`：`remember { WidgetAudioDeviceDetector.current(context) }`，有设备 `CircleShape` 圆底（深色 0x1FFFFFFF / 浅色 0x141A1A1A）+ `WidgetAudioDeviceIcons.bitmap` 着色图标，无设备仅 cast 图标，`padding(top=10.dp, end=10.dp)`。真机进入 设置 → 小米小组件 截屏确认预览右上角圆底 + 眼镜图标正常。
 - 下一首右侧边距偏大：根因是 `widget_music_player.xml` 中 `widget_next` 带 `android:layout_marginEnd="2dp"`，而 `widget_prev` 无对应 margin，导致下一首比上一首靠内约 2dp（6px）；删除该 marginEnd 后修复。
   - 真机实测：`widget_text_column` (487,192)-(1013,572)，按钮行 `widget_prev` (535,467)-(625,557)、`widget_next` (875,467)-(965,557) → prev 左缘 535 与 next 右缘 965 分别贴文字列左右缘（535/965）；可见笔画上一首距内容左缘 22px、下一首距内容右缘 23px（±1px 为矢量抗锯齿差异），视觉对称。
+
+### 设置页「桌面小组件 / 小米小组件」引导页（2026-12-28，照搬 Nexio 课程表）
+
+参考 `/tmp/NexioSchedule`（commit `e62d931`，不提交）：`WidgetIntroRoute` + `WidgetIntroScreen.kt` + `PagerPageIndicator.kt` + `WidgetCustomizeOverlay.kt`。
+
+- 两页共用新骨架 `WidgetIntroPage`（`SettingsWidgetsScreen.kt`），自上而下：
+  1. **预览横滑**：`HorizontalPager`，`WidgetPreviewMaxWidth = 340dp`、`WidgetPreviewRatio4x2 = 2.15f`、`WidgetPreviewVerticalPadding = 12dp`、`WidgetPreviewBlurBleed = 8dp`、`WidgetPreviewBlurStartProgress = 0.12f`、`WidgetPreviewFlipBlurRadius = 8dp`；页偏移 `offset = (currentPage + currentPageOffsetFraction) - page`，`graphicsLayer { cameraDistance = 48f * density; rotationY = -offset * 56f; scale = 1 - 0.2 * |offset| }`，Android 12+ 叠 `Modifier.blur(blurProgress * 8dp)`；槽位 `padding(horizontal = horizontalPadding - bleed, vertical = verticalPadding - bleed)`。
+     - 安卓原生页（`SettingsWidgetsScreen`）：手机 1 页 4×2（`WIDE_4X2`），大屏（`smallestScreenWidthDp >= 600`）1 页 Pad 2×1（`PAD_2X1`，尺寸 = 槽宽 0.58 倍 × 一半高）。
+     - 小米页（`SettingsXiaomiWidgetsScreen`）：2 页横滑 `XIAOMI_2X2`（正方形边长 = 4×2 槽位高，`XiaomiCompactWidgetPreview`）→ `XIAOMI_4X2`（`WidgetPreview` 4×2 版式）。
+  2. **指示器** `WidgetPagerIndicator`：仅 `pageCount > 1` 显示；点 6dp、间距 6dp、选中拉长 12dp，`weight = (1 - |position - index|)` 插值颜色与宽度，点击带 `VirtualKey` 触感。
+  3. **「自定义」胶囊**：36dp 高、`CircleShape`、`surfaceContainerHigh`、`GridView` 16dp + 14sp Medium；点击记录当前页小部件 `boundsInRoot()` 并弹全屏 `WidgetCustomizeOverlay`。
+  4. **特性列表**：`FeatureItem` 同款 —— 8dp 圆点（`primary`，顶部 7dp 对齐首行）+ 12dp 间距 + 标题 16sp Medium + 说明 14sp `onSurfaceVariantActions`，行距 20dp，左右 `horizontalPadding + 18dp`；文案为自拟四语言，讲清几乘几 / 功能 / 特性。
+  5. **底部白卡**：仅安卓原生页有「小组件适应布局」`MgGlassDropdownPreference`（标准 / 4×6 / 4×7 / 4×6无字 / 4×7无字，即 `WidgetStyleStore.verticalPaddingDp` 五档）；小米页不显示。
+  6. 列表底 `Spacer(120dp)` + 页面底部固定实色「添加到桌面」按钮：`Button(colors = buttonColorsPrimary(), cornerRadius = 25.dp, indication = null)`，高 50dp，`padding(start/end = horizontalPadding + 16dp, bottom = 20dp)` + `navigationBarsPadding()`，**不套 pressable/SinkFeedback**（无柔性反馈）；小米页按当前页 `pagerState.currentPage == XIAOMI_PAGE_COMPACT` 决定添加 2×2 还是 4×2，安卓页按大屏/手机决定。
+- **全屏自定义浮层** `WidgetCustomizeOverlay.kt`（照搬 Nexio `WidgetCustomizeOverlay.kt`，非连底弹窗）：
+  - 常量同 Nexio：压屏 `0xFF1A1A1A`、工具钮 `0xFF363636`、取消胶囊 `0xFF5C5C5C`、工具钮 56dp / 外圈 7dp / 距底 80dp、`MOVE_IN 460` / `DIM_IN 320` / `TOOL_IN 260` / `MOVE_OUT 360` / `DIM_OUT 260`、`CubicBezierEasing(0.2f, 0f, 0f, 1f)`。
+  - 入场：小部件从页面原位（`boundsInRoot` 平移到浮层坐标）只位移不缩放到屏幕正中（`targetLeft/Top = (screen - source) / 2`），压屏与工具钮并行淡入（工具钮 `translationY` 40dp → 0）；页面内同位置预览先隐藏，退场落回后再显示，首尾逐像素衔接。
+  - 顶栏：`statusBarsPadding().padding(16dp, 8dp)` 左右两颗 84×40dp 实色胶囊（取消 / 应用，白字 16sp Medium），点击带 `VirtualKey` 触感。
+  - 底部：一颗 56dp 圆形工具钮（`GridView` 24dp），点击打开 `MgaideBlurBottomSheet`（标题「自定义」，左上 `SheetGlassIconButton(Close)`）；面板高度变化时小部件上移 `sheetHeight / 2`（`sheetShift`，320ms），落在面板之上那半屏的正中。VibeMus 无壁纸自定义，故只保留这一颗工具钮。
+  - 面板内容（草稿 `draftStyle`，实时驱动浮层预览）：安卓原生页 = 深浅模式 / 字号 / 背景模式；小米页 = 深浅模式 / 背景模式（`WidgetSettingDropdownRow` → `MgGlassDropdownPreference`）。面板内容包在 `Card(cornerRadius = 20dp)` 内。
+  - `应用`：`onApply(draftStyle)` 落盘（`saveLayoutMode` / `saveAppearanceToAll` + `MusicWidgetCore.refreshAll`）后统一退场；`取消` / 返回键 / 点压屏：丢弃草稿，退场后 `onDismiss`。
+- 真机实测（M610BB，1120×2436）：安卓原生 4×2 页预览、自定义胶囊、5 条特性、底部蓝色实色按钮显示正常；点「自定义」→ 小部件居中（中心 y ≈ 1227px ≈ 屏中 1218px）、深灰压屏、取消/应用胶囊与底部工具钮（y ≈ 2032px）；点工具钮 → 面板升起、小部件上移；面板内下拉可选（跟随 / 跟随播放界面 / 深色 / 浅色），选「浅色」浮层预览即时变浅色；点「取消」→ 面板先收、再点「取消」→ 小部件落回原位、草稿丢弃、页面预览恢复深色。小米页 2×2/4×2 横滑、指示器、自定义浮层同样正常。
+- 未照搬：Nexio 点「添加到桌面」后的引导对话框（`OverlayDialog` + 文案 + 「完成」），VibeMus 沿用原有直接触发添加流程（含小米权限跳转/返回重试）。

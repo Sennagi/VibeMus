@@ -85,40 +85,13 @@ internal fun WidgetPreview(
             .clip(RoundedCornerShape(widgetCornerDp(compact = compact).dp))
     ) {
         // 背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。
-        val context = LocalContext.current
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            val wDp = maxWidth.value.roundToInt().coerceAtLeast(64)
-            val hDp = maxHeight.value.roundToInt().coerceAtLeast(64)
-            val bgBitmap by produceState<ImageBitmap?>(null, widgetKey, cover, dark, style.backgroundMode, wDp, hDp) {
-                value = withContext(Dispatchers.IO) {
-                    composeWidgetBackground(
-                        context = context,
-                        key = widgetKey,
-                        cover = cover?.asAndroidBitmap(),
-                        wDp = wDp,
-                        hDp = hDp,
-                        dark = dark,
-                    ).asImageBitmap()
-                }
-            }
-            if (bgBitmap != null) {
-                Image(
-                    bitmap = bgBitmap!!,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                )
-            } else {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.linearGradient(
-                            if (dark) listOf(Color(0xFF3A3A3E), Color(0xFF242426))
-                            else listOf(Color(0xFFF2F2F4), Color(0xFFDDDDE2))
-                        )
-                    )
-                )
-            }
-        }
+        WidgetPreviewBackground(
+            widgetKey = widgetKey,
+            cover = cover,
+            dark = dark,
+            backgroundMode = style.backgroundMode,
+            modifier = Modifier.fillMaxSize(),
+        )
         val textScale = style.textScale
         if (compact) {
             // 紧凑规格在桌面端用独立最小布局，预览也必须换一套，否则所见非所得
@@ -133,6 +106,168 @@ internal fun WidgetPreview(
             palette = palette, textScale = textScale, title = title, isPlaying = isPlaying,
             cover = cover,
         )
+    }
+}
+
+/**
+ * 小米小组件 2×2 实拍预览：与桌面端 `widget_xiaomi_player_compact.xml` 同一套版式
+ * （13dp 内边距、左上 40dp 圆角封面、右上 28dp 妙播按钮、底对齐歌名 15sp + 艺术家 12sp、
+ * 28 / 34 / 28dp 播放控制行），背景走同一份 [composeWidgetBackground] 合成与圆角口径。
+ *
+ * 小米 2×2 固定基准字号、不套适应布局留白，所以这里不接收 textScale / layoutMode。
+ */
+@Composable
+internal fun XiaomiCompactWidgetPreview(
+    widgetKey: String,
+    style: WidgetStyleStore.Style,
+    dark: Boolean,
+    title: String,
+    artist: String,
+    isPlaying: Boolean,
+    cover: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = widgetPalette(dark)
+    Box(
+        modifier.clip(RoundedCornerShape(widgetCornerDp(compact = true).dp))
+    ) {
+        WidgetPreviewBackground(
+            widgetKey = widgetKey,
+            cover = cover,
+            dark = dark,
+            backgroundMode = style.backgroundMode,
+            modifier = Modifier.fillMaxSize(),
+        )
+        XiaomiCompactPreviewBody(
+            palette = palette,
+            title = title,
+            artist = artist,
+            isPlaying = isPlaying,
+            cover = cover,
+        )
+    }
+}
+
+/** 预览背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。 */
+@Composable
+private fun WidgetPreviewBackground(
+    widgetKey: String,
+    cover: ImageBitmap?,
+    dark: Boolean,
+    backgroundMode: WidgetStyleStore.BackgroundMode,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    BoxWithConstraints(modifier) {
+        val wDp = maxWidth.value.roundToInt().coerceAtLeast(64)
+        val hDp = maxHeight.value.roundToInt().coerceAtLeast(64)
+        val bgBitmap by produceState<ImageBitmap?>(null, widgetKey, cover, dark, backgroundMode, wDp, hDp) {
+            value = withContext(Dispatchers.IO) {
+                composeWidgetBackground(
+                    context = context,
+                    key = widgetKey,
+                    cover = cover?.asAndroidBitmap(),
+                    wDp = wDp,
+                    hDp = hDp,
+                    dark = dark,
+                ).asImageBitmap()
+            }
+        }
+        if (bgBitmap != null) {
+            Image(
+                bitmap = bgBitmap!!,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        if (dark) listOf(Color(0xFF3A3A3E), Color(0xFF242426))
+                        else listOf(Color(0xFFF2F2F4), Color(0xFFDDDDE2))
+                    )
+                )
+            )
+        }
+    }
+}
+
+/** 小米 2×2 内容版式：逐项对齐 `widget_xiaomi_player_compact.xml`。 */
+@Composable
+private fun XiaomiCompactPreviewBody(
+    palette: com.sennagiapp.mgaide.widget.WidgetPalette,
+    title: String,
+    artist: String,
+    isPlaying: Boolean,
+    cover: ImageBitmap?,
+) {
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(13.dp),
+        ) {
+            // 左上 40dp 封面，圆角 10dp
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            ) {
+                if (cover != null) {
+                    Image(
+                        bitmap = cover,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    Image(
+                        painter = painterResource(R.drawable.mg_ic_album_placeholder),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                }
+            }
+            // 弹性空白把歌名 / 艺术家 / 按钮行压到底部
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = title,
+                color = Color(palette.title),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = artist,
+                color = Color(palette.state),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+            // 按钮行：上一首 / 下一首 28dp，播放键 34dp 居中，行高取 34dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 3.dp)
+                    .height(34.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PreviewIcon(R.drawable.mg_ic_widget_skip_previous, palette.iconTint, 28.dp)
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    PreviewIcon(
+                        if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+                        palette.iconTint, 34.dp,
+                    )
+                }
+                PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, 28.dp)
+            }
+        }
+        // 右上角妙播 / 设备按钮：28dp 圆片距上 / 右各 13dp，与封面顶边、文字列右缘同线
+        PreviewOpenAppButton(palette, Modifier.align(Alignment.TopEnd), margin = 13.dp)
     }
 }
 
@@ -258,6 +393,7 @@ private fun PlayerPreviewBody(
 private fun PreviewOpenAppButton(
     palette: com.sennagiapp.mgaide.widget.WidgetPalette,
     modifier: Modifier = Modifier,
+    margin: androidx.compose.ui.unit.Dp = 10.dp,
 ) {
     val context = LocalContext.current
     val audioDevice = remember { WidgetAudioDeviceDetector.current(context) }
@@ -268,7 +404,7 @@ private fun PreviewOpenAppButton(
     val circleColor = if (palette.isDark) Color(0x1FFFFFFF) else Color(0x141A1A1A)
     Box(
         modifier = modifier
-            .padding(top = 10.dp, end = 10.dp)
+            .padding(top = margin, end = margin)
             .size(28.dp)
             .then(if (audioDevice != null) Modifier.clip(CircleShape).background(circleColor) else Modifier),
         contentAlignment = Alignment.Center,

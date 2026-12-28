@@ -281,13 +281,13 @@ internal object MusicWidgetCore {
         )
         views.setTextColor(R.id.widget_title, palette.title)
         views.setTextColor(R.id.widget_state_label, palette.state)
-        // DIP 单位 = 不吃系统字体缩放；字号随自定义倍率联动（小米 4×2 同样吃倍率）
+        // SP 单位 = 跟随系统字体大小自适应（与 Melox 一致）；字号再随设置页自定义倍率联动
         val textScale = if (applyTextScale) style.textScale else 1f
         views.setTextViewTextSize(
-            R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 18f * textScale,
+            R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 18f * textScale,
         )
         views.setTextViewTextSize(
-            R.id.widget_state_label, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale,
+            R.id.widget_state_label, TypedValue.COMPLEX_UNIT_SP, 12f * textScale,
         )
         views.setImageViewResource(
             R.id.widget_play_pause,

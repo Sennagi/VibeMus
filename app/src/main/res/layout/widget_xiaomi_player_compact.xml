@@ -33,6 +33,7 @@
         android:scaleType="fitXY" />
 
     <LinearLayout
+        android:id="@+id/widget_compact_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
@@ -87,6 +88,7 @@
         <!-- 按钮行：上一首 / 下一首 28dp 贴 13dp 内边距（可见笔画距卡边≈20dp，不对齐文字列）、
              播放键 34dp 居中。行高取播放键 34dp，三键垂直居中同线。 -->
         <LinearLayout
+            android:id="@+id/widget_compact_controls"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="3dp"
@@ -105,6 +107,7 @@
                 android:tint="@android:color/white" />
 
             <FrameLayout
+                android:id="@+id/widget_compact_play_slot"
                 android:layout_width="0dp"
                 android:layout_height="34dp"
                 android:layout_weight="1">

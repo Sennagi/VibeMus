@@ -161,9 +161,13 @@ internal fun applyWidgetBackgroundOutline(views: RemoteViews, imageId: Int, comp
 
 /** 预览端用的圆角 dp（与桌面 outline 同一口径）。[compact] 见 [applyWidgetBackgroundOutline]。 */
 internal fun widgetCornerDp(compact: Boolean = false): Float = when {
-    compact && isXiaomiWidget -> 18f
+    isXiaomiWidget && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+        val systemRes = android.content.res.Resources.getSystem()
+        systemRes.getDimensionPixelSize(android.R.dimen.system_app_widget_background_radius) /
+            systemRes.displayMetrics.density
+    }
+    isXiaomiWidget -> 16f
     compact -> 15f
-    isXiaomiWidget -> 24f
     else -> 20f
 }
 

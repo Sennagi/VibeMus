@@ -228,9 +228,51 @@ internal object XiaomiWidgetRenderer {
         applyXiaomiBackground(context, artwork, width, height, palette.isDark)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
-        // DIP 单位 = 不吃系统字体缩放；字号倍率跟随「字号」设置（与 4×2 同口径）
-        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale)
-        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        // 参照 Melox 的自适应口径：以 146dp 卡片为设计基准，按桌面给的实际尺寸等比缩放
+        // 内边距 / 封面 / 字号 / 按钮，避免平板上 2×2 网格变小后底部按钮被挤出裁切；
+        // SP 单位跟随系统字体大小缩放，字号倍率继续跟随设置页「字号」。
+        val res = context.resources
+        val density = res.displayMetrics.density
+        val scale = (minOf(width, height) / 146f).coerceIn(0.6f, 1.25f)
+        val scaledDp = { dp: Float -> (dp * scale * density).roundToInt() }
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 15f * textScale * scale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, 12f * textScale * scale)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val insetPx = scaledDp(13f)
+            setViewPadding(R.id.widget_compact_content, insetPx, insetPx, insetPx, insetPx)
+            val coverPx = scaledDp(40f)
+            setViewLayoutWidth(R.id.widget_cover, coverPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_cover, coverPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutMargin(
+                R.id.widget_artist,
+                RemoteViews.MARGIN_TOP,
+                scaledDp(2f).toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            setViewLayoutMargin(
+                R.id.widget_compact_controls,
+                RemoteViews.MARGIN_TOP,
+                scaledDp(3f).toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+            val playPx = scaledDp(34f)
+            setViewLayoutHeight(R.id.widget_compact_play_slot, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutWidth(R.id.widget_play_pause, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_play_pause, playPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val sidePx = scaledDp(28f)
+            for (id in intArrayOf(R.id.widget_previous, R.id.widget_next)) {
+                setViewLayoutWidth(id, sidePx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+                setViewLayoutHeight(id, sidePx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            }
+            val openPx = scaledDp(28f)
+            setViewLayoutWidth(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutHeight(R.id.widget_open_app, openPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val openMarginPx = scaledDp(13f)
+            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_TOP, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            setViewLayoutMargin(R.id.widget_open_app, RemoteViews.MARGIN_END, openMarginPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
+            val openPadPx = scaledDp(6f)
+            setViewPadding(R.id.widget_open_app, openPadPx, openPadPx, openPadPx, openPadPx)
+        }
         // 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
         val thumb = compactCoverThumb(context, artwork)
         if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
@@ -272,8 +314,8 @@ internal object XiaomiWidgetRenderer {
         applyXiaomiBackground(context, artwork, width, height, palette.isDark)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
-        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_DIP, 15f * textScale)
-        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_DIP, 12f * textScale)
+        setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 15f * textScale)
+        setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, 12f * textScale)
         setTextColor(R.id.widget_title, palette.title)
         setTextColor(R.id.widget_artist, palette.state)
         setOnClickPendingIntent(R.id.widget_background, launch)

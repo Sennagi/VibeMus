@@ -462,3 +462,16 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 - 2×1 标题版预览裁切修复（同日）：瀑布流页实拍图显示 2×1 标题版预览胶囊中第二行艺术家文字底部被裁。原因是预览按桌面 145×57dp 等比缩放到约 53.7dp 高，而 `XiaomiBarTitleWidgetPreview` 另加上下各 8dp padding，加上 Compose Text 默认行高比桌面 `includeFontPadding=false` 更占空间，字号调大时两行文字总高超出可用高度。`Row` 去掉上下 padding（仅保留左右 14dp，由 `CenterVertically` 均分上下留白），标题/艺术家显式设 `lineHeight = 18f/15f × textScale` 与桌面紧凑行高对齐；`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机（01:27:57）。
 - 卡片边距与自定义胶囊调整（同日）：用户指出预览图上边距未等于左右边距与底部内容下边距、自定义胶囊太小套不住图标+文字。去掉预览区额外的 `WidgetPreviewVerticalPadding * 2`（12dp×2）上下呼吸，改为预览区高度恰为 `previewSize.height`，并在预览与下方文字行之间加 `Spacer(12.dp)`，这样卡片上/左/右/下及预览与文字间距统一为 12dp；「自定义」胶囊由 36dp 高改为 40dp + 水平 padding 13dp、图标 16dp、文字 13sp、图标与文字间距 5dp，圆形加号钮同步 40dp 等高。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机（01:34:21）。
 - 卡片内边距加大（同日）：用户反馈预览填充太满太挤，要求小部件向内缩。`XiaomiWidgetStaggerCard` 的 `Card(insideMargin)` 由 12dp → 20dp，预览与下方文字行的 `Spacer` 同步 12dp → 20dp，保持上 / 左 / 右 / 下及行间统一 20dp；预览宽度随内容区减少 16dp 等比缩小，编辑态原位矩形仍由 `boundsInRoot()` 自动跟随。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机（02:14:58）。
+
+### 平板适配：对齐 Melox 的系统圆角与尺寸/字号自适应（2026-12-29）
+
+对照 Melox 2.2.0（`com.melox.player`，仅 pull APK 静态分析布局与 dex，未触碰设备屏幕）确认其自适应机制：
+- 圆角：`dimen/playback_widget_corner_radius = 16dp`，且 `(v31) @android:dimen/system_app_widget_background_radius`，2×2 / 4×2 共用同一个 `drawable/playback_widget_background`；
+- 布局：`playback_widget.xml`（4×2）与 `playback_widget_compact.xml`（2×2）全用 `0dp + weight` / `match_parent` 驱动（2×2 封面区 weight 2、下半文字+按钮区 weight 1，按钮高度 `match_parent`），无固定 dp 堆叠溢出；
+- 字体：XML 用 `sp`（16sp/12sp、12sp/11sp）+ `includeFontPadding=false`，Provider 不调用 `setTextViewTextSize`，因此字号随系统字体大小自适应。
+
+我们的对应修复：
+1. 4×2 / 2×2 圆角：`widget_background_clip_xiaomi.xml` 与 `widget_background_clip_xiaomi_compact.xml` 由固定 24dp / 18dp 改 `@dimen/widget_xiaomi_corner_radius`（已有 `values-v31` 指向 `@android:dimen/system_app_widget_background_radius`，低版本 16dp）；`widgetCornerDp` 预览同步读系统 `system_app_widget_background_radius`。
+2. 2×2 底部按钮裁切：布局加 `@+id/widget_compact_content` / `widget_compact_controls` / `widget_compact_play_slot`，`compactViews` 按 `scale = (min(W,H)/146dp).coerceIn(0.6f, 1.25f)` 等比缩放 13dp 内边距、40dp 封面、34dp/28dp 按钮、28dp 右上钮与间距（API 31+ 用 `setViewPadding/Width/Height/Margin`），平板上 107dp 卡片缩到 ~0.73 倍，按钮行完整显示；手机 146dp 卡片 scale=1 观感不变。
+3. 字号自适应：`MusicPlayerWidgetProvider`（4×2）、`compactViews`（2×2）、`barTitleViews`（2×1）的 `setTextViewTextSize` 由 `COMPLEX_UNIT_DIP` 改 `COMPLEX_UNIT_SP`，系统字体缩放生效，仍乘设置页自定义倍率；2×2 另乘 `scale`。
+4. `assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机（02:46:09），未触碰设备屏幕。

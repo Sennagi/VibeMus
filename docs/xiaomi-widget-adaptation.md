@@ -475,3 +475,11 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 2. 2×2 底部按钮裁切：布局加 `@+id/widget_compact_content` / `widget_compact_controls` / `widget_compact_play_slot`，`compactViews` 按 `scale = (min(W,H)/146dp).coerceIn(0.6f, 1.25f)` 等比缩放 13dp 内边距、40dp 封面、34dp/28dp 按钮、28dp 右上钮与间距（API 31+ 用 `setViewPadding/Width/Height/Margin`），平板上 107dp 卡片缩到 ~0.73 倍，按钮行完整显示；手机 146dp 卡片 scale=1 观感不变。
 3. 字号自适应：`MusicPlayerWidgetProvider`（4×2）、`compactViews`（2×2）、`barTitleViews`（2×1）的 `setTextViewTextSize` 由 `COMPLEX_UNIT_DIP` 改 `COMPLEX_UNIT_SP`，系统字体缩放生效，仍乘设置页自定义倍率；2×2 另乘 `scale`。
 4. `assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机（02:46:09），未触碰设备屏幕。
+
+### 2×2 尺寸复原：仅保留按钮防裁切兜底（2026-12-29）
+
+用户反馈 4×2 已完美，但 2×2 加入 `scale` 等比缩放 + SP 字号后「完全大小错误」——原本只是平板上底部按钮被吃。因此撤销 2×2 的整套缩放：
+- 字号恢复 `COMPLEX_UNIT_DIP`（15f / 12f × `textScale`），不吃系统字体缩放，与改动前设计基准一致；
+- 删除按 `min(W,H)/146dp` 缩放内边距 / 封面 / 按钮 / 右上钮 / 间距的全部 `setViewLayout*` 调用；
+- 仅在 API 31+ 且桌面给的 `height` 小于内容自然所需高度时，按序压缩上下 padding（13→最低 4dp）、艺术家与按钮行 marginTop（2/3→0）、封面（40→最低 32dp）、按钮行（34→最低 28dp），保证底部三键完整显示；正常尺寸（含手机 146dp）不调用任何尺寸覆盖 API，XML 原比例 100% 还原。
+- 4×2 圆角与 SP 字号等「已完美」的改动保持不变。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机，未触碰设备屏幕。

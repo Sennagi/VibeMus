@@ -27,9 +27,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
-import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -532,39 +529,54 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
             item {
                 val horizontalPadding = if (LocalConfiguration.current.screenWidthDp >= 600) 20.dp else 16.dp
                 val cardHaptic = LocalHapticFeedback.current
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Adaptive(260.dp),
-                    modifier = Modifier
+                // 手动分列瀑布流：外层 SettingsSecondaryPage 已是 LazyColumn，内部再放 LazyVerticalStaggeredGrid
+                // 会在无限高度约束下抛 IllegalStateException；用普通 Row + 每列 Column 按序交替分配卡片，
+                // 既能由外层统一滚动，又能让各列高度按预览比例自然错落。
+                BoxWithConstraints(
+                    Modifier
                         .fillMaxWidth()
                         .padding(horizontal = horizontalPadding),
-                    // 由外层 SettingsSecondaryPage 统一滚动，避免嵌套滚动抢手势
-                    userScrollEnabled = false,
-                    verticalItemSpacing = 12.dp,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp),
                 ) {
-                    items(count = cards.size) { index ->
-                        val card = cards[index]
-                        XiaomiWidgetStaggerCard(
-                            kind = card.kind,
-                            title = card.title,
-                            sizeLabel = card.sizeLabel,
-                            style = previewStyle,
-                            cover = cover,
-                            titleText = previewTitle,
-                            artistText = previewArtist,
-                            hidePreview = customizeRequest?.page == index && !customizeSettled,
-                            onBounds = { widgetBounds[index] = it },
-                            onCustomize = {
-                                val bounds = widgetBounds[index]
-                                if (bounds != null) {
-                                    cardHaptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    customizeSettled = false
-                                    customizeRequest = WidgetCustomizeRequest(page = index, bounds = bounds)
+                    val gap = 12.dp
+                    val columnCount = if (maxWidth >= 532.dp) 2 else 1
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            repeat(columnCount) { col ->
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(gap),
+                                ) {
+                                    cards.forEachIndexed { index, card ->
+                                        if (index % columnCount == col) {
+                                            XiaomiWidgetStaggerCard(
+                                                kind = card.kind,
+                                                title = card.title,
+                                                sizeLabel = card.sizeLabel,
+                                                style = previewStyle,
+                                                cover = cover,
+                                                titleText = previewTitle,
+                                                artistText = previewArtist,
+                                                hidePreview = customizeRequest?.page == index && !customizeSettled,
+                                                onBounds = { widgetBounds[index] = it },
+                                                onCustomize = {
+                                                    val bounds = widgetBounds[index]
+                                                    if (bounds != null) {
+                                                        cardHaptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                        customizeSettled = false
+                                                        customizeRequest = WidgetCustomizeRequest(page = index, bounds = bounds)
+                                                    }
+                                                },
+                                                onAdd = { addWidget(card.kind.toXiaomiVariant()) },
+                                            )
+                                        }
+                                    }
                                 }
-                            },
-                            onAdd = { addWidget(card.kind.toXiaomiVariant()) },
-                        )
+                            }
+                        }
+                        Spacer(Modifier.height(24.dp))
                     }
                 }
             }

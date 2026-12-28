@@ -9,6 +9,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +27,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -65,6 +69,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -73,6 +78,7 @@ import com.sennagiapp.mgaide.ui.components.LocalSecondaryPageBackdrop
 import com.sennagiapp.mgaide.ui.components.MgGlassDropdownPreference
 import com.sennagiapp.mgaide.ui.home.MineWidgetAddButtonCorner
 import com.sennagiapp.mgaide.ui.i18n.tr
+import com.sennagiapp.mgaide.ui.theme.MgaideIcons
 import com.sennagiapp.mgaide.widget.MusicWidgetCore
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
 import com.sennagiapp.mgaide.widget.XiaomiWidgetPinResult
@@ -121,12 +127,6 @@ private val WidgetIntroFeatureInset = 18.dp
 
 /** 列表底部留白：给固定底部的「添加到桌面」按钮让位（Nexio 同款 120dp） */
 private val WidgetIntroBottomSpacer = 120.dp
-
-/** 小米小组件页的四页：0 = 2×2，1 = 4×2，2 = 2×1 标题版，3 = 2×1 封面版 */
-private const val XIAOMI_PAGE_COMPACT = 0
-private const val XIAOMI_PAGE_WIDE = 1
-private const val XIAOMI_PAGE_BAR_TITLE = 2
-private const val XIAOMI_PAGE_BAR_COVER = 3
 
 /** 首次进入的自动切页提示：等页面入场落定后开始 / 单程时长 / 在下一页停留时长 */
 private const val WidgetIntroSwipeHintStartDelayMillis = 500L
@@ -388,14 +388,14 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
 }
 
 /**
- * 设置 → 小组件 → 小米小组件。
+ * 设置 → 小组件 → 小米小组件（瀑布流卡片页）。
  *
- * 版式与安卓页同一套（[WidgetIntroPage]），差异按用户口径：
- *  - 小米有四个样式（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版），预览区左右横滑切换、下方跑动胶囊指示器跟手（照抄 Nexio）；
- *  - 小米没有「小组件适应布局」选择器（不抄）；外观有深浅模式与字号（背景模式在浮层左钮「背景」面板里）；
- *  - 底部「添加到桌面」按当前预览页添加对应样式；权限不足时先跳 MIUI 权限编辑页
- *    （或应用详情页），回来后自动重试一次。
+ * 四个样式（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版）以瀑布流卡片平铺展示：
+ * 白色大卡片上方是小组件预览，下方左侧为名字 + 尺寸副标题，右侧为「自定义」胶囊与 miuix 加号圆钮
+ * （加号替代原底部固定「添加到桌面」按钮）。点「自定义」把该卡片预览的原位矩形交给
+ * [WidgetCustomizeOverlay]，沿用从原位飞入屏幕中央的编辑态动画；加号按对应变体一键添加。
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -457,15 +457,30 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         showRequestResult(result)
     }
 
-    val kinds = remember {
+    val cards = remember {
         listOf(
-            WidgetPreviewKind.XIAOMI_2X2,
-            WidgetPreviewKind.XIAOMI_4X2,
-            WidgetPreviewKind.XIAOMI_BAR_TITLE,
-            WidgetPreviewKind.XIAOMI_BAR_COVER,
+            XiaomiWidgetCardInfo(
+                kind = WidgetPreviewKind.XIAOMI_2X2,
+                title = tr("2×2 播放控件", ja = "2×2 再生コントロール", en = "2×2 player", hk = "2×2 播放控件"),
+                sizeLabel = tr("2 列 × 2 行", ja = "2 列 × 2 行", en = "2 columns × 2 rows", hk = "2 欄 × 2 行"),
+            ),
+            XiaomiWidgetCardInfo(
+                kind = WidgetPreviewKind.XIAOMI_4X2,
+                title = tr("4×2 播放控件", ja = "4×2 再生コントロール", en = "4×2 player", hk = "4×2 播放控件"),
+                sizeLabel = tr("4 列 × 2 行", ja = "4 列 × 2 行", en = "4 columns × 2 rows", hk = "4 欄 × 2 行"),
+            ),
+            XiaomiWidgetCardInfo(
+                kind = WidgetPreviewKind.XIAOMI_BAR_TITLE,
+                title = tr("2×1 播放控件", ja = "2×1 再生コントロール", en = "2×1 player", hk = "2×1 播放控件"),
+                sizeLabel = tr("2 列 × 1 行", ja = "2 列 × 1 行", en = "2 columns × 1 row", hk = "2 欄 × 1 行"),
+            ),
+            XiaomiWidgetCardInfo(
+                kind = WidgetPreviewKind.XIAOMI_BAR_COVER,
+                title = tr("2×1 封面播放控件", ja = "2×1 ジャケット付き再生コントロール", en = "2×1 cover player", hk = "2×1 封面播放控件"),
+                sizeLabel = tr("2 列 × 1 行", ja = "2 列 × 1 行", en = "2 columns × 1 row", hk = "2 欄 × 1 行"),
+            ),
         )
     }
-    val pagerState = rememberPagerState(pageCount = { kinds.size })
 
     // 外观变更计数：改档后自增，逼预览重读
     var appearanceRevision by remember { mutableIntStateOf(0) }
@@ -504,104 +519,250 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     // 小米小组件不套适应布局留白（layoutMode 固定 0）；字号与安卓页同源，跟随「字号」设置
     val previewStyle = baseStyle.copy(layoutMode = 0)
 
-    // 下方文案只介绍当前预览的样式（2×2 / 4×2 / 2×1 标题版 / 2×1 封面版各一条），其余通用文案已按用户要求删掉
-    val features = when (pagerState.currentPage) {
-        XIAOMI_PAGE_COMPACT -> listOf(
-            tr(
-                "2×2 播放控件",
-                ja = "2×2 再生コントロール",
-                en = "2×2 player",
-                hk = "2×2 播放控件",
-            ) to tr(
-                "左上小封面 + 歌名 / 艺术家 + 播放控制，右上角妙播按钮，版式对齐小米控制中心音乐卡",
-                ja = "左上に小さなジャケット＋曲名・アーティスト＋再生コントロール、右上にキャストボタン。Xiaomi コントロールセンターの音楽カードに合わせたレイアウト",
-                en = "Small artwork, title / artist and controls, with a cast button at top right — laid out like the Xiaomi Control Center music card",
-                hk = "左上小封面 + 歌名 / 藝術家 + 播放控制，右上角妙播按鈕，版式對齊小米控制中心音樂卡",
-            ),
-        )
-        XIAOMI_PAGE_WIDE -> listOf(
-            tr(
-                "4×2 播放控件",
-                ja = "4×2 再生コントロール",
-                en = "4×2 player",
-                hk = "4×2 播放控件",
-            ) to tr(
-                "封面、歌名、播放状态与完整播放控制，右上角妙播按钮，与安卓 4×2 同款版式",
-                ja = "ジャケット・曲名・再生状態・再生コントロール一式と右上のキャストボタン。Android 4×2 と同じレイアウト",
-                en = "Artwork, title, playback state and full controls, plus the top-right cast button — same layout as the Android 4×2 widget",
-                hk = "封面、歌名、播放狀態與完整播放控制，右上角妙播按鈕，與安卓 4×2 同款版式",
-            ),
-        )
-        XIAOMI_PAGE_BAR_TITLE -> listOf(
-            tr(
-                "2×1 播放控件",
-                ja = "2×1 再生コントロール",
-                en = "2×1 player",
-                hk = "2×1 播放控件",
-            ) to tr(
-                "左侧歌名 / 艺术家，右侧圆形播放 / 暂停按钮，点卡片打开 VibeMus",
-                ja = "左に曲名・アーティスト、右に丸い再生／一時停止ボタン。カードをタップすると VibeMus が開きます",
-                en = "Title / artist on the left, round play / pause button on the right — tap the card to open VibeMus",
-                hk = "左側歌名 / 藝術家，右側圓形播放 / 暫停按鈕，點卡片開啟 VibeMus",
-            ),
-        )
-        else -> listOf(
-            tr(
-                "2×1 封面播放控件",
-                ja = "2×1 ジャケット付き再生コントロール",
-                en = "2×1 cover player",
-                hk = "2×1 封面播放控件",
-            ) to tr(
-                "左侧圆角专辑封面，依次为播放 / 暂停按钮与最右侧下一首按钮，点封面打开 VibeMus",
-                ja = "左に角丸ジャケット、その右に再生／一時停止ボタン、右端に次へボタン。ジャケットをタップすると VibeMus が開きます",
-                en = "Rounded artwork on the left, followed by play / pause and a next button at the far right — tap the artwork to open VibeMus",
-                hk = "左側圓角專輯封面，依次為播放 / 暫停按鈕與最右側下一首按鈕，點封面開啟 VibeMus",
-            ),
-        )
-    }
+    val widgetBounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    var customizeRequest by remember { mutableStateOf<WidgetCustomizeRequest?>(null) }
+    var customizeSettled by remember { mutableStateOf(false) }
 
-    WidgetIntroPage(
-        title = tr("小米小组件", ja = "Xiaomi ウィジェット", en = "Xiaomi widgets", hk = "小米小組件"),
-        onBack = onBack,
-        pagerState = pagerState,
-        kinds = kinds,
-        style = previewStyle,
-        cover = cover,
-        onAddToHome = {
-            kinds.getOrNull(pagerState.currentPage)?.let { addWidget(it.toXiaomiVariant()) }
-        },
-        features = features,
-        onApplyStyle = { applied ->
-            applyAppearance(theme = applied.themeMode, scale = applied.textScale, bg = applied.backgroundMode)
-        },
-        customizeContent = { draft, update ->
-            WidgetSettingDropdownRow(
-                title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
-                summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
-                valueText = themeModeLabel(draft.themeMode),
-                options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
-                onPick = { update(draft.copy(themeMode = it)) },
-            )
-            WidgetSettingDropdownRow(
-                title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
-                summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
-                valueText = WidgetTextScaleLabels[
-                    (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, WidgetTextScaleLabels.lastIndex)
-                ],
-                options = WidgetTextScaleLabels.indices.map { i -> i to WidgetTextScaleLabels[i] },
-                onPick = { update(draft.copy(textScale = 0.8f + it * 0.05f)) },
-            )
-        },
-    ) { page, pageStyle, dark, modifier ->
-        WidgetPreviewForKind(
-            kind = kinds[page],
-            style = pageStyle,
-            dark = dark,
-            title = previewTitle,
-            artist = previewArtist,
-            cover = cover,
-            modifier = modifier,
-        )
+    Box(Modifier.fillMaxSize()) {
+        SettingsSecondaryPage(
+            title = tr("小米小组件", ja = "Xiaomi ウィジェット", en = "Xiaomi widgets", hk = "小米小組件"),
+            onBack = onBack,
+            showLargeTitle = true,
+        ) {
+            item {
+                val horizontalPadding = if (LocalConfiguration.current.screenWidthDp >= 600) 20.dp else 16.dp
+                val cardHaptic = LocalHapticFeedback.current
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Adaptive(260.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = horizontalPadding),
+                    // 由外层 SettingsSecondaryPage 统一滚动，避免嵌套滚动抢手势
+                    userScrollEnabled = false,
+                    verticalItemSpacing = 12.dp,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp),
+                ) {
+                    items(count = cards.size) { index ->
+                        val card = cards[index]
+                        XiaomiWidgetStaggerCard(
+                            kind = card.kind,
+                            title = card.title,
+                            sizeLabel = card.sizeLabel,
+                            style = previewStyle,
+                            cover = cover,
+                            titleText = previewTitle,
+                            artistText = previewArtist,
+                            hidePreview = customizeRequest?.page == index && !customizeSettled,
+                            onBounds = { widgetBounds[index] = it },
+                            onCustomize = {
+                                val bounds = widgetBounds[index]
+                                if (bounds != null) {
+                                    cardHaptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    customizeSettled = false
+                                    customizeRequest = WidgetCustomizeRequest(page = index, bounds = bounds)
+                                }
+                            },
+                            onAdd = { addWidget(card.kind.toXiaomiVariant()) },
+                        )
+                    }
+                }
+            }
+        }
+
+        customizeRequest?.let { request ->
+            WidgetCustomizeOverlay(
+                request = request,
+                style = previewStyle,
+                cover = cover,
+                onApply = { applied ->
+                    applyAppearance(theme = applied.themeMode, scale = applied.textScale, bg = applied.backgroundMode)
+                },
+                onSettled = { customizeSettled = true },
+                onDismiss = {
+                    customizeRequest = null
+                    customizeSettled = false
+                },
+                customizeContent = { draft, update ->
+                    WidgetSettingDropdownRow(
+                        title = tr("深浅模式", ja = "ダーク／ライト", en = "Color mode", hk = "深淺模式"),
+                        summary = tr("组件界面的深浅色，跟随 = 使用系统设置", ja = "ウィジェットの配色。 Follow = システム設定に従う", en = "Widget color scheme. Follow = use system setting", hk = "組件介面的深淺色，跟隨 = 使用系統設定"),
+                        valueText = themeModeLabel(draft.themeMode),
+                        options = WidgetStyleStore.ThemeMode.entries.map { it to themeModeLabel(it) },
+                        onPick = { update(draft.copy(themeMode = it)) },
+                    )
+                    WidgetSettingDropdownRow(
+                        title = tr("字号", ja = "文字サイズ", en = "Text size", hk = "字號"),
+                        summary = tr("组件文字大小，与播放界面独立", ja = "ウィジェットの文字サイズ。再生画面とは独立", en = "Widget text size, independent of the player", hk = "組件文字大小，與播放介面獨立"),
+                        valueText = WidgetTextScaleLabels[
+                            (((draft.textScale - 0.8f) / 0.05f).roundToInt()).coerceIn(0, WidgetTextScaleLabels.lastIndex)
+                        ],
+                        options = WidgetTextScaleLabels.indices.map { i -> i to WidgetTextScaleLabels[i] },
+                        onPick = { update(draft.copy(textScale = 0.8f + it * 0.05f)) },
+                    )
+                },
+            ) { page, pageStyle, dark, modifier ->
+                WidgetPreviewForKind(
+                    kind = cards[page].kind,
+                    style = pageStyle,
+                    dark = dark,
+                    title = previewTitle,
+                    artist = previewArtist,
+                    cover = cover,
+                    modifier = modifier,
+                )
+            }
+        }
+    }
+}
+
+/** 瀑布流单张小组件卡片信息：预览种类 + 标题 + 尺寸副标题。 */
+private data class XiaomiWidgetCardInfo(
+    val kind: WidgetPreviewKind,
+    val title: String,
+    val sizeLabel: String,
+)
+
+/** 瀑布流白色大卡片：上预览、下左名字与尺寸、下右「自定义」胶囊 + miuix 加号圆钮。 */
+@Composable
+private fun XiaomiWidgetStaggerCard(
+    kind: WidgetPreviewKind,
+    title: String,
+    sizeLabel: String,
+    style: WidgetStyleStore.Style,
+    cover: ImageBitmap?,
+    titleText: String,
+    artistText: String,
+    hidePreview: Boolean,
+    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
+    onCustomize: () -> Unit,
+    onAdd: () -> Unit,
+) {
+    val haptic = LocalHapticFeedback.current
+    Card(
+        cornerRadius = 20.dp,
+        modifier = Modifier.fillMaxWidth(),
+        insideMargin = PaddingValues(12.dp),
+    ) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val previewWidth = minOf(maxWidth, WidgetPreviewMaxWidth)
+            val previewHeight = previewWidth / WidgetPreviewRatio4x2
+            // 预览区留一点上下呼吸；高度按最大槽位（4×2）固定，保证两列瀑布流错落来自卡片内容高度
+            Column(Modifier.fillMaxWidth()) {
+                val previewSize = widgetPreviewSize(kind, previewWidth, previewHeight)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(previewSize.height + WidgetPreviewVerticalPadding * 2),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(previewSize)
+                            .onGloballyPositioned { onBounds(it.boundsInRoot()) }
+                            .graphicsLayer { alpha = if (hidePreview) 0f else 1f },
+                    ) {
+                        WidgetPreviewForKind(
+                            kind = kind,
+                            style = style,
+                            dark = rememberWidgetDark(LocalContext.current, style.themeMode, cover),
+                            title = titleText,
+                            artist = artistText,
+                            cover = cover,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = title,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = sizeLabel,
+                            fontSize = 12.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantActions,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+
+                    // 「自定义」胶囊：进入编辑态，从本卡预览原位飞入屏幕中央
+                    val customizeInteraction = remember { MutableInteractionSource() }
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.surfaceContainerHigh)
+                            .pressable(
+                                interactionSource = customizeInteraction,
+                                indication = MiuixIndication(MiuixTheme.colorScheme.onSurface),
+                            )
+                            .clickable(
+                                interactionSource = customizeInteraction,
+                                indication = null,
+                                role = Role.Button,
+                            ) { onCustomize() },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.GridView,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = tr("自定义", ja = "カスタマイズ", en = "Customize", hk = "自訂"),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MiuixTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+
+                    // miuix 加号圆钮：替代原底部「添加到桌面」按钮
+                    val addInteraction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MiuixTheme.colorScheme.primary)
+                            .pressable(
+                                interactionSource = addInteraction,
+                                indication = MiuixIndication(MiuixTheme.colorScheme.onPrimary),
+                            )
+                            .clickable(
+                                interactionSource = addInteraction,
+                                indication = null,
+                                role = Role.Button,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    onAdd()
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = MgaideIcons.Add,
+                            contentDescription = tr("添加到桌面", ja = "ホーム画面に追加", en = "Add to home screen", hk = "添加到桌面"),
+                            modifier = Modifier.size(20.dp),
+                            tint = MiuixTheme.colorScheme.onPrimary,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sennagiapp.mgaide.R
+import com.sennagiapp.mgaide.widget.trimBlurredBars
 import com.sennagiapp.mgaide.widget.WidgetAudioDeviceDetector
 import com.sennagiapp.mgaide.widget.WidgetAudioDeviceIcons
 import com.sennagiapp.mgaide.widget.WidgetStyleStore
@@ -209,9 +210,9 @@ internal fun XiaomiBarTitleWidgetPreview(
 }
 
 /**
- * 小米小组件 2×1 封面版实拍预览：与桌面端 `widget_xiaomi_player_bar_cover.xml` 同一套版式
- * （四边统一 8.7dp 内边距——与 2×2 同样由同一个值约束封面距左 = 距上 = 距下；左侧 40dp 圆角封面 + 14.3dp 间距
- * + 34dp 播放暂停图标 + 弹性空白 + 最右侧 34dp 下一首图标；图标不套圆底，与 2×2 播放控制行同款）。
+ * 小米小组件 2×1 封面版实拍预览：与桌面端 `XiaomiPlaybackWidgetProvider.barCoverViews` 同一套自适应公式
+ * （封面固定 40dp 正方形，四边统一内边距 = (高 - 40dp)/2，保证封面距左 = 距上 = 距下；
+ * 播放键间距随内边距联动，保持距卡左 63dp；封面同样裁掉上下模糊边，图标不套圆底）。
  */
 @Composable
 internal fun XiaomiBarCoverWidgetPreview(
@@ -231,20 +232,27 @@ internal fun XiaomiBarCoverWidgetPreview(
             backgroundMode = style.backgroundMode,
             modifier = Modifier.fillMaxSize(),
         )
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(8.7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
+        val displayCover = remember(cover) {
+            cover?.asAndroidBitmap()?.let { trimBlurredBars(it).asImageBitmap() }
+        }
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val coverSize = 40.dp
+            val inset = maxOf((maxHeight - coverSize) / 2, 6.dp)
+            val gap = 63.dp - inset - coverSize
+            Row(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .fillMaxSize()
+                    .padding(inset),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (cover != null) {
+                Box(
+                    modifier = Modifier
+                        .size(coverSize)
+                        .clip(RoundedCornerShape(coverSize / 4f))
+                ) {
+                if (displayCover != null) {
                     Image(
-                        bitmap = cover,
+                        bitmap = displayCover,
                         contentDescription = null,
                         modifier = Modifier.fillMaxSize(),
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
@@ -258,14 +266,15 @@ internal fun XiaomiBarCoverWidgetPreview(
                     )
                 }
             }
-            Spacer(Modifier.size(14.3.dp))
-            PreviewIcon(
-                if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
-                palette.iconTint,
-                34.dp,
-            )
-            Spacer(Modifier.weight(1f))
-            PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, 34.dp)
+                Spacer(Modifier.size(gap))
+                PreviewIcon(
+                    if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
+                    palette.iconTint,
+                    34.dp,
+                )
+                Spacer(Modifier.weight(1f))
+                PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, 34.dp)
+            }
         }
     }
 }

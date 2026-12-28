@@ -22,6 +22,7 @@ import android.util.TypedValue
 import android.widget.RemoteViews
 import androidx.core.graphics.createBitmap
 import com.sennagiapp.mgaide.R
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -108,6 +109,69 @@ internal enum class XiaomiWidgetVariant(
 private const val ACTION_MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
 private const val TAG = "XiaomiWidget"
 private const val XIAOMI_WIDGET_ARTWORK_SAMPLE_PX = 512
+
+@Volatile
+private var trimmedArtworkSource: Pair<Bitmap, Bitmap>? = null
+
+/**
+ * 2×1 封面版专用：部分歌曲的封面是「16:9 清晰插画 + 上下模糊填充」拼成的 1:1 图，
+ * 直接铺进小方形封面时会在上下出现两条水平切割线。这里用低分辨率行梯度检测模糊带，
+ * 只裁掉上下明显比中间平滑的模糊边（返回全宽的中间清晰区域，交给 roundedArtwork 居中裁切铺满）；
+ * 正常 1:1 封面上下边缘同样有细节，判定不通过时原样返回，不会误裁。
+ */
+internal fun trimBlurredBars(source: Bitmap): Bitmap {
+    trimmedArtworkSource?.takeIf { it.first === source }?.let { return it.second }
+    val result = runCatching {
+        val w = 48
+        val h = (w.toFloat() * source.height / source.width).roundToInt().coerceIn(24, 96)
+        val small = Bitmap.createScaledBitmap(source, w, h, true)
+        val gray = IntArray(w * h)
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                val p = small.getPixel(x, y)
+                gray[y * w + x] = (p shr 16 and 0xFF) * 30 + (p shr 8 and 0xFF) * 59 + (p and 0xFF) * 11
+            }
+        }
+        val energy = FloatArray(h - 1)
+        for (y in 0 until h - 1) {
+            var sum = 0
+            for (x in 0 until w - 1) sum += abs(gray[y * w + x] - gray[(y + 1) * w + x])
+            energy[y] = sum / (w - 1).toFloat()
+        }
+        fun avg(from: Int, until: Int): Float {
+            if (until <= from) return 0f
+            var sum = 0f
+            for (i in from until until) sum += energy[i]
+            return sum / (until - from)
+        }
+        val q1 = h / 4
+        val q3 = h * 3 / 4
+        val mid = avg(q1, q3)
+        val top = avg(0, q1)
+        val bottom = avg(q3, h - 1)
+        if (mid > 6f && top < mid * 0.55f && bottom < mid * 0.55f) {
+            val threshold = mid * 0.7f
+            var clearTop = -1
+            for (y in q1 downTo 1) {
+                if (energy[y] > threshold) { clearTop = y; break }
+            }
+            var clearBottom = -1
+            for (y in q3 until h - 1) {
+                if (energy[y] > threshold) { clearBottom = y; break }
+            }
+            if (clearTop in (h * 0.05f).toInt()..(h * 0.4f).toInt() &&
+                clearBottom in (h * 0.6f).toInt()..(h * 0.95f).toInt() &&
+                clearBottom - clearTop > h * 0.45f
+            ) {
+                val topPx = (clearTop.toFloat() / h * source.height).roundToInt()
+                val bottomPx = (clearBottom.toFloat() / h * source.height).roundToInt()
+                Bitmap.createBitmap(source, 0, topPx, source.width, (bottomPx - topPx).coerceAtLeast(1))
+            } else source
+        } else source
+    }.getOrDefault(source)
+    trimmedArtworkSource = source to result
+    return result
+}
 
 private data class XiaomiWidgetState(
     val title: String? = null,
@@ -299,12 +363,37 @@ internal object XiaomiWidgetRenderer {
         height: Float,
     ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.BAR_COVER.layout).apply {
         applyXiaomiBackground(context, artwork, width, height, palette.isDark)
-        // 左侧圆角矩形专辑封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图
-        val thumb = compactCoverThumb(context, artwork)
-        if (thumb == null) setImageViewResource(R.id.widget_cover, R.drawable.mg_ic_album_placeholder)
-        else setImageViewBitmap(R.id.widget_cover, thumb)
+        // 2×1 卡片的宽高由桌面网格决定，按实际高度自适应：封面固定 40dp 正方形（XML 尺寸不动，
+        // 避免动态改 ImageView 尺寸触发桌面端缩放异常），四边统一内边距 inset = (高 - 40dp)/2，
+        // 保证封面距左 = 距上 = 距下严格相等；播放键间距随 inset 联动，保持距卡左 63dp。
+        val res = context.resources
+        val density = res.displayMetrics.density
+        val minInsetPx = 6f * density
+        val heightPx = height * density
+        val coverSizeDp = res.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
+        val coverPx = coverSizeDp * density
+        val insetPx = ((heightPx - coverPx) / 2f).roundToInt().coerceAtLeast(minInsetPx.roundToInt())
+        val contentId = R.id.widget_bar_cover_content
+        val coverId = R.id.widget_cover
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setViewPadding(contentId, insetPx, insetPx, insetPx, insetPx)
+            val playScreenPx = 63f * density
+            val gapPx = (playScreenPx - insetPx - coverPx).roundToInt()
+            setViewLayoutMargin(
+                R.id.widget_play_pause,
+                RemoteViews.MARGIN_START,
+                gapPx.toFloat(),
+                TypedValue.COMPLEX_UNIT_PX,
+            )
+        }
+        // 左侧圆角矩形专辑封面：先裁掉「中间清晰 + 上下模糊填充」封面图的模糊条（仅 2×1 生效），
+        // 再由 roundedArtwork 居中裁切并烘成 1:1 圆角方图，确保清晰画面铺满封面、无上下切割线。
+        val cornerDp = res.getDimension(R.dimen.widget_xiaomi_compact_cover_corner) / density
+        val thumb = roundedArtwork(context, coverSizeDp, coverSizeDp, cornerDp, artwork?.let { trimBlurredBars(it) })
+        if (thumb == null) setImageViewResource(coverId, R.drawable.mg_ic_album_placeholder)
+        else setImageViewBitmap(coverId, thumb)
         setOnClickPendingIntent(R.id.widget_background, launch)
-        setOnClickPendingIntent(R.id.widget_cover, launch)
+        setOnClickPendingIntent(coverId, launch)
         // 按钮不套圆底：与 2×2 播放控制行同款图标，播放 / 暂停与下一首同为 34dp，色板着色
         setImageViewResource(
             R.id.widget_play_pause,
@@ -422,13 +511,17 @@ internal object XiaomiWidgetRenderer {
     }
 
     /** 2×2 左上角小封面：API 31+ 原图交给 ImageView 圆角背景 + outline；低版本烘圆角方图。 */
-    private fun compactCoverThumb(context: Context, artwork: Bitmap?): Bitmap? {
+    private fun compactCoverThumb(
+        context: Context,
+        artwork: Bitmap?,
+        coverSizeDp: Float = context.resources.getDimension(R.dimen.widget_xiaomi_compact_cover_size) /
+            context.resources.displayMetrics.density,
+    ): Bitmap? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return artwork
         val resources = context.resources
         val density = resources.displayMetrics.density
-        val sizeDp = resources.getDimension(R.dimen.widget_xiaomi_compact_cover_size) / density
         val cornerDp = resources.getDimension(R.dimen.widget_xiaomi_compact_cover_corner) / density
-        return roundedArtwork(context, sizeDp, sizeDp, cornerDp, artwork)
+        return roundedArtwork(context, coverSizeDp, coverSizeDp, cornerDp, artwork)
     }
 
     private fun roundedArtwork(

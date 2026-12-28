@@ -4,10 +4,11 @@
      - 封面右侧紧跟播放 / 暂停按钮，最右侧为「下一首」按钮；
      - 两个按钮不套圆底，图标与尺寸同 2×2 播放控制行（播放 / 暂停与下一首均为 34dp，白色矢量 + 色板着色）；
      - 背景、色板与标题版同一套；点封面 / 背景打开应用。
-     卡片实测约 145×57.3dp，封面 40dp：照 2×2 的约束方式，四边统一用同一个内边距 @dimen/widget_xiaomi_bar_cover_inset（8.7dp），
-     8.7 + 40 + 8.7 = 57.4dp 恰好等于卡高，封面距左 = 距上 = 距下 = 8.7dp，不再分别调左右 / 上下；
-     播放键左侧 @dimen/widget_xiaomi_bar_cover_action_gap（14.3dp，8.7 + 40 + 14.3 = 63dp）保持播放键屏幕位置不变，
-     内容宽 8.7 + 40 + 14.3 + 34 + 34 + 8.7 = 139.7dp，剩余空隙由 weight 撑开。 -->
+     自适应版式（见 XiaomiPlaybackWidgetProvider.barCoverViews）：桌面 2×1 卡片的宽高受网格约束，
+     封面固定 40dp 正方形（XML 尺寸不动，避免动态改尺寸触发桌面端缩放异常），
+     Provider 按实际高度算出四边统一内边距 inset = (H - 40dp)/2，保证封面距左 = 距上 = 距下 = inset；
+     播放键左侧间距随 inset 联动，保持距卡左 63dp；封面图先裁掉上下模糊边再居中裁切，消除上下切割线。
+     XML 里的 dimen 仅为初始布局占位值。 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@android:id/background"
@@ -28,6 +29,7 @@
         android:scaleType="fitXY" />
 
     <LinearLayout
+        android:id="@+id/widget_bar_cover_content"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:gravity="center_vertical"

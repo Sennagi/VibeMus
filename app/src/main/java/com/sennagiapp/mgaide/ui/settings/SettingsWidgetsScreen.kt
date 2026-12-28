@@ -343,7 +343,7 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
                         }
                         WidgetSettingDropdownRow(
                             title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                            summary = tr("前三档与播放界面同款，另有仿系统日历的磨砂玻璃", ja = "上三つは再生画面と同じ、ほかにシステムカレンダー風のすりガラス", en = "First three match the player; plus frosted glass like the system calendar", hk = "前三檔與播放介面同款，另有仿系統日曆的磨砂玻璃"),
+                            summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
                             valueText = backgroundModeLabel(backgroundMode),
                             options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
                             onPick = { applyAppearance(bg = it) },
@@ -584,7 +584,7 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                     )
                     WidgetSettingDropdownRow(
                         title = tr("背景模式", ja = "背景モード", en = "Background", hk = "背景模式"),
-                        summary = tr("前三档与播放界面同款，另有仿系统日历的磨砂玻璃", ja = "上三つは再生画面と同じ、ほかにシステムカレンダー風のすりガラス", en = "First three match the player; plus frosted glass like the system calendar", hk = "前三檔與播放介面同款，另有仿系統日曆的磨砂玻璃"),
+                        summary = tr("与播放界面同款：模糊封面 / 取色流光 / 彩色流光", ja = "再生画面と同じ：ぼかしカバー / 取色流光 / カラフル流光", en = "Same as the player: blurred cover / tone glow / colorful glow", hk = "與播放介面同款：模糊封面 / 取色流光 / 彩色流光"),
                         valueText = backgroundModeLabel(backgroundMode),
                         options = WidgetStyleStore.BackgroundMode.entries.map { it to backgroundModeLabel(it) },
                         onPick = { applyAppearance(bg = it) },
@@ -726,7 +726,6 @@ private fun backgroundModeLabel(mode: WidgetStyleStore.BackgroundMode): String =
     WidgetStyleStore.BackgroundMode.FOLLOW_COVER -> widgetLabel("模糊封面", "ぼかしカバー", "Blurred cover", "模糊封面")
     WidgetStyleStore.BackgroundMode.TONE_FLOW -> widgetLabel("取色流光", "取色流光", "Tone glow", "取色流光")
     WidgetStyleStore.BackgroundMode.COLOR_FLOW -> widgetLabel("彩色流光", "カラフル流光", "Colorful glow", "彩色流光")
-    WidgetStyleStore.BackgroundMode.GLASS -> widgetLabel("磨砂玻璃", "すりガラス", "Frosted glass", "磨砂玻璃")
 }
 
 /**

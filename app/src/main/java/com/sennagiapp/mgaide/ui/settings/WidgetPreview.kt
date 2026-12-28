@@ -84,7 +84,7 @@ internal fun WidgetPreview(
             .padding(top = padTopDp.dp, bottom = padBottomDp.dp)
             .clip(RoundedCornerShape(widgetCornerDp(compact = compact).dp))
     ) {
-        // 背景：四档（含磨砂玻璃）全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。
+        // 背景：三档全部调用桌面端同一个烘焙函数，所见即所得（流光静态帧同源）。
         val context = LocalContext.current
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val wDp = maxWidth.value.roundToInt().coerceAtLeast(64)
@@ -98,7 +98,6 @@ internal fun WidgetPreview(
                         wDp = wDp,
                         hDp = hDp,
                         dark = dark,
-                        compact = compact,
                     ).asImageBitmap()
                 }
             }

@@ -153,7 +153,7 @@ internal object XiaomiWidgetRenderer {
             return
         }
         val launch = MusicWidgetCore.openAppPendingIntent(context)
-        // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 四档背景模式（模糊封面 / 取色流光 / 彩色流光 / 磨砂玻璃）。
+        // 2×2 背景与配色与 4×2 同源：走 WidgetStyleStore 的深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
         val compactDark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
         val compactPalette = widgetPalette(compactDark)
         // 右上角「妙播」按钮：只有外接音频输出设备（耳机/音箱/车机/电视/USB 等）时才套圆底并显示对应设备图标；
@@ -169,7 +169,6 @@ internal object XiaomiWidgetRenderer {
                     wDp = width.roundToInt().coerceAtLeast(64),
                     hDp = height.roundToInt().coerceAtLeast(64),
                     dark = compactDark,
-                    compact = true,
                 ),
             )
             // 圆角不烘进位图：与 4×2 同口径，交给宿主按真实尺寸裁（小米紧凑档 18dp）

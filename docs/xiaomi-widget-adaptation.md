@@ -504,3 +504,6 @@ ADB="$HOME/Library/Android/sdk/platform-tools/adb"
 - `widget_open_app` 移入 `widget_compact_content` 头部 `RelativeLayout`（`alignParentTop/End`，无额外 margin，距卡上/右由 content padding 13dp×scale 统一提供，仍与封面顶边同线）；Provider 删除其 margin 覆盖，保留宽高 28dp×scale 与 padding 6dp×scale。
 - `widget_compact_play_slot` 由 `FrameLayout` 改为 `LinearLayout(horizontal, gravity=center)`，`widget_play_pause` 成为 LinearLayout 子视图，34dp×scale 覆盖生效。
 - 手机（scale=1）位置与观感不变（open_app 仍距上/右 13dp）。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。
+
+### 2×1 封面版预览按钮分布修正（2026-12-29）
+用户指出小米小组件页 2×1 封面播放控件预览按钮不均衡：桌面端按 145×57dp 基准布局（封面 40、上下留白 8.5、播放键左缘距卡左 63、按钮 34），但预览框实际约 136.7×53.8dp（`previewWidth*0.43`），此前预览里 40/63/34 全用固定 dp，导致播放键与下一首重叠约 1.2dp。`XiaomiBarCoverWidgetPreview` 改为 `scale = min(maxWidth/145dp, maxHeight/57dp)`，封面（40×scale）、上下留白（8.5×scale）、播放键左缘（63×scale）、按钮（34×scale）、圆角（coverSize/4）全部等比缩放，按钮间距与桌面同比例（≈5.2dp）。`assembleRelease` BUILD SUCCESSFUL，仅 `install -r` 装机。

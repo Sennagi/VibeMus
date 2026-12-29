@@ -236,10 +236,15 @@ internal fun XiaomiBarCoverWidgetPreview(
             modifier = Modifier.fillMaxSize(),
         )
         BoxWithConstraints(Modifier.fillMaxSize()) {
-            val minInset = 6.dp
-            val coverSize = minOf(40.dp, maxHeight - minInset * 2)
-            val inset = (maxHeight - coverSize) / 2
-            val gap = 63.dp - inset - coverSize
+            // 与桌面端 `barCoverViews` 同一套 145×57dp 设计基准：封面 40dp、上下留白 8.5dp、
+            // 播放键左缘距卡左 63dp、播放/下一首均 34dp。预览框（约 136.7×53.8dp）比基准小，
+            // 所有长度按 scale 等比缩放，否则固定 63dp/34dp 会把播放键与下一首挤到一起/重叠。
+            val scale = minOf(maxWidth / 145.dp, maxHeight / 57.dp)
+            val coverBase = minOf(40.dp, 57.dp - 12.dp)
+            val coverSize = coverBase * scale
+            val inset = (57.dp - coverBase) / 2 * scale
+            val gap = (63.dp * scale - inset - coverSize).coerceAtLeast(0.dp)
+            val actionSize = 34.dp * scale
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -251,30 +256,30 @@ internal fun XiaomiBarCoverWidgetPreview(
                         .size(coverSize)
                         .clip(RoundedCornerShape(coverSize / 4f))
                 ) {
-                if (cover != null) {
-                    Image(
-                        bitmap = cover,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    )
-                } else {
-                    Image(
-                        painter = painterResource(R.drawable.mg_ic_album_placeholder),
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    )
+                    if (cover != null) {
+                        Image(
+                            bitmap = cover,
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    } else {
+                        Image(
+                            painter = painterResource(R.drawable.mg_ic_album_placeholder),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        )
+                    }
                 }
-            }
                 Spacer(Modifier.size(gap))
                 PreviewIcon(
                     if (isPlaying) R.drawable.mg_ic_widget_pause else R.drawable.mg_ic_widget_play,
                     palette.iconTint,
-                    34.dp,
+                    actionSize,
                 )
                 Spacer(Modifier.weight(1f))
-                PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, 34.dp)
+                PreviewIcon(R.drawable.mg_ic_widget_skip_next, palette.iconTint, actionSize)
             }
         }
     }

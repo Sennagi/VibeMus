@@ -98,11 +98,13 @@ internal enum class XiaomiWidgetVariant(
     val minHeightDp: Float,
     /** 非 4×2 的紧凑规格：圆角走 compact 档、背景按实际尺寸现烘；4×2 复用安卓 4×2 布局。 */
     val compact: Boolean,
+    /** 该变体专属的外观槽位：深浅 / 字号 / 背景只读自己槽位，编辑一种小米小组件不影响其他。 */
+    val styleKey: String,
 ) {
-    COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_compact, 110f, 110f, true),
-    WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.widget_music_player, 300f, 110f, false),
-    BAR_TITLE(XiaomiBarTitlePlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_title, 110f, 55f, true),
-    BAR_COVER(XiaomiBarCoverPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_cover, 110f, 55f, true),
+    COMPACT(XiaomiCompactPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_compact, 110f, 110f, true, WidgetStyleStore.KEY_XIAOMI_COMPACT),
+    WIDE(XiaomiWidePlaybackWidgetProvider::class.java, R.layout.widget_music_player, 300f, 110f, false, WidgetStyleStore.KEY_XIAOMI_WIDE),
+    BAR_TITLE(XiaomiBarTitlePlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_title, 110f, 55f, true, WidgetStyleStore.KEY_XIAOMI_BAR_TITLE),
+    BAR_COVER(XiaomiBarCoverPlaybackWidgetProvider::class.java, R.layout.widget_xiaomi_player_bar_cover, 110f, 55f, true, WidgetStyleStore.KEY_XIAOMI_BAR_COVER),
 }
 
 private const val ACTION_MIUI_APPWIDGET_UPDATE = "miui.appwidget.action.APPWIDGET_UPDATE"
@@ -169,20 +171,22 @@ internal object XiaomiWidgetRenderer {
             return
         }
         val launch = MusicWidgetCore.openAppPendingIntent(context)
-        // 2×2 与两个 2×1 共用同一套外观口径：深浅模式 + 三档背景模式（模糊封面 / 取色流光 / 彩色流光）。
-        val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, artwork)
+        // 2×2 与两个 2×1 各自读自己槽位的外观口径（深浅模式 / 字号 / 三档背景模式），
+        // 编辑其中一种小米小组件不影响其他规格（2026-12-30 用户「每个小组件的编辑要独立」）。
+        val styleKey = variant.styleKey
+        val dark = WidgetStyleStore.resolveDark(context, styleKey, artwork)
         val palette = widgetPalette(dark)
         // 字号随「字号」设置缩放（与 4×2 同口径：标题 15dp / 副标题 12dp × textScale）
-        val textScale = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER).textScale
+        val textScale = WidgetStyleStore.loadStyle(context, styleKey).textScale
         // 右上角「妙播」按钮（仅 2×2 有）：外接音频输出设备识别与图标映射见 WidgetAudioDevice.kt
         val audioDevice = WidgetAudioDeviceDetector.current(context)
         fun viewsForSize(width: Float, height: Float): RemoteViews = when (variant) {
             XiaomiWidgetVariant.COMPACT ->
-                compactViews(context, state, artwork, palette, textScale, audioDevice, launch, width, height)
+                compactViews(context, state, artwork, palette, textScale, audioDevice, launch, width, height, styleKey)
             XiaomiWidgetVariant.BAR_TITLE ->
-                barTitleViews(context, state, artwork, palette, textScale, launch, width, height)
+                barTitleViews(context, state, artwork, palette, textScale, launch, width, height, styleKey)
             XiaomiWidgetVariant.BAR_COVER ->
-                barCoverViews(context, state, artwork, palette, launch, width, height)
+                barCoverViews(context, state, artwork, palette, launch, width, height, styleKey)
             XiaomiWidgetVariant.WIDE -> error("WIDE is rendered by renderWide")
         }
         for (id in ids) {
@@ -224,8 +228,9 @@ internal object XiaomiWidgetRenderer {
         launch: PendingIntent,
         width: Float,
         height: Float,
+        styleKey: String,
     ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.COMPACT.layout).apply {
-        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark, styleKey)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
         // 以手机 2×2（146dp 卡片）为设计基准，平板小网格按实际卡片高度「完全等比缩小」：
@@ -318,8 +323,9 @@ internal object XiaomiWidgetRenderer {
         launch: PendingIntent,
         width: Float,
         height: Float,
+        styleKey: String,
     ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.BAR_TITLE.layout).apply {
-        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark, styleKey)
         setTextViewText(R.id.widget_title, widgetTitleText(context, state))
         setTextViewText(R.id.widget_artist, widgetArtistText(context, state))
         setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, 15f * textScale)
@@ -347,8 +353,9 @@ internal object XiaomiWidgetRenderer {
         launch: PendingIntent,
         width: Float,
         height: Float,
+        styleKey: String,
     ): RemoteViews = RemoteViews(context.packageName, XiaomiWidgetVariant.BAR_COVER.layout).apply {
-        applyXiaomiBackground(context, artwork, width, height, palette.isDark)
+        applyXiaomiBackground(context, artwork, width, height, palette.isDark, styleKey)
         // 容器自适应（不裁图片）：内容行上下 padding 保持 0、由 center_vertical 按实际卡片高度
         // 自动均分上下留白，避免上下 padding 过大把 40dp 封面容器挤出/裁切；
         // 左右 padding 设为与理论上下留白相同的 inset，封面容器固定正方形 coverPx，
@@ -405,12 +412,13 @@ internal object XiaomiWidgetRenderer {
         width: Float,
         height: Float,
         dark: Boolean,
+        styleKey: String,
     ) {
         setImageViewBitmap(
             R.id.widget_background,
             composeWidgetBackground(
                 context = context,
-                key = WidgetStyleStore.KEY_PLAYER,
+                key = styleKey,
                 cover = artwork,
                 wDp = width.roundToInt().coerceAtLeast(64),
                 hDp = height.roundToInt().coerceAtLeast(64),
@@ -492,6 +500,8 @@ internal object XiaomiWidgetRenderer {
                         applyTextScale = true,
                         applyLayoutPadding = false,
                         fallback = fallback,
+                        // 小米 4×2 用自己独立的外观槽位，与安卓 4×2 互不影响
+                        styleKey = XiaomiWidgetVariant.WIDE.styleKey,
                     ),
                 )
             } catch (exception: RuntimeException) {

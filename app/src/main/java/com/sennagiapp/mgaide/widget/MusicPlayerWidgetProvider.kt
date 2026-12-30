@@ -182,6 +182,10 @@ internal object MusicWidgetCore {
      *
      * 小米桌面 4×2 小组件也走这里：同一份布局、同一套背景合成（模糊封面 / 取色流光 /
      * 彩色流光）与深浅色板，[applyLayoutPadding] 关掉，不套适应布局留白（字号缩放照常生效）。
+     *
+     * [styleKey]：该实例所属小组件的独立外观槽位（安卓 4×2 默认 [WidgetStyleStore.KEY_WIDE]，
+     * 小米 4×2 传 [WidgetStyleStore.KEY_XIAOMI_WIDE]）—— 深浅 / 字号 / 背景 / 适应布局都只读
+     * 自己槽位，编辑一种小组件不会波及另一种。
      */
     fun renderForId(
         context: Context,
@@ -193,10 +197,11 @@ internal object MusicWidgetCore {
         applyTextScale: Boolean = true,
         applyLayoutPadding: Boolean = true,
         fallback: WidgetSize = defaultSize(),
+        styleKey: String = WidgetStyleStore.KEY_WIDE,
     ): RemoteViews {
         val sizes = widgetRenderSizes(manager, appWidgetId, fallback)
-        val style = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER)
-        val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, cover)
+        val style = WidgetStyleStore.loadStyle(context, styleKey)
+        val dark = WidgetStyleStore.resolveDark(context, styleKey, cover)
         val palette = widgetPalette(dark)
         val safeCover = cover?.let { c ->
             if (c.config == Bitmap.Config.HARDWARE) c.copy(Bitmap.Config.ARGB_8888, false) else c
@@ -211,6 +216,7 @@ internal object MusicWidgetCore {
                     audioDevice = audioDevice,
                     applyTextScale = applyTextScale,
                     applyLayoutPadding = applyLayoutPadding,
+                    styleKey = styleKey,
                 )
             }
         )
@@ -228,6 +234,7 @@ internal object MusicWidgetCore {
         audioDevice: WidgetAudioDeviceKind?,
         applyTextScale: Boolean = true,
         applyLayoutPadding: Boolean = true,
+        styleKey: String = WidgetStyleStore.KEY_WIDE,
     ): RemoteViews {
         val wDp = size.widthDp
         val hDp = size.heightDp
@@ -236,8 +243,9 @@ internal object MusicWidgetCore {
         val density = context.resources.displayMetrics.density
         // 适应布局补偿是「整卡外边距」（与 Nexio 课程表同口径）：加在最外层容器，
         // 背景和卡片一起内缩；卡片内部留白始终固定，不再按档位挤内容。
+        // 档位取本小组件自己槽位的 style.layoutMode（编辑别的小组件不会改到它）。
         val (padTopDp, padBottomDp) = if (applyLayoutPadding) {
-            WidgetStyleStore.verticalPaddingDp(WidgetStyleStore.loadLayoutMode(context))
+            WidgetStyleStore.verticalPaddingDp(style.layoutMode)
         } else {
             0f to 0f
         }
@@ -245,7 +253,7 @@ internal object MusicWidgetCore {
         views.setImageViewBitmap(
             R.id.widget_background,
             composeWidgetBackground(
-                context, WidgetStyleStore.KEY_PLAYER, cover, wDp,
+                context, styleKey, cover, wDp,
                 (hDp - padTopDp - padBottomDp).toInt(), dark = palette.isDark,
             )
         )

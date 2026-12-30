@@ -40,7 +40,9 @@ internal object PadWidgetCore {
         cover: Bitmap?,
     ): RemoteViews {
         val sizes = widgetRenderSizes(manager, appWidgetId, defaultPlayerSize())
-        val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PLAYER, cover)
+        // Pad 2×1 的独立外观槽位：深浅 / 背景 / 适应布局只读自己槽位
+        val style = WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PAD)
+        val dark = WidgetStyleStore.resolveDark(context, WidgetStyleStore.KEY_PAD, cover)
         val palette = widgetPalette(dark)
         val safeCover = cover?.let { c ->
             if (c.config == Bitmap.Config.HARDWARE) c.copy(Bitmap.Config.ARGB_8888, false) else c
@@ -48,7 +50,7 @@ internal object PadWidgetCore {
         val coverArt = safeCover?.let { squareCoverBitmap(it, 160) }
         return widgetResponsiveViews(
             sizes.map { size ->
-                size to playerViews(context, size, palette, title, isPlaying, cover, coverArt)
+                size to playerViews(context, size, style, palette, title, isPlaying, cover, coverArt)
             }
         )
     }
@@ -56,6 +58,7 @@ internal object PadWidgetCore {
     private fun playerViews(
         context: Context,
         size: WidgetSize,
+        style: WidgetStyleStore.Style,
         palette: WidgetPalette,
         title: String?,
         isPlaying: Boolean,
@@ -65,14 +68,13 @@ internal object PadWidgetCore {
         val views = RemoteViews(context.packageName, R.layout.widget_music_player_pad)
         val density = context.resources.displayMetrics.density
         // 与其他小部件同口径：档位补偿是整卡外边距，加在最外层容器，背景一起内缩。
-        val (padTopDp, padBottomDp) = WidgetStyleStore.verticalPaddingDp(
-            WidgetStyleStore.loadLayoutMode(context),
-        )
+        // 档位取 Pad 2×1 自己槽位的 layoutMode，不受其他小组件编辑影响。
+        val (padTopDp, padBottomDp) = WidgetStyleStore.verticalPaddingDp(style.layoutMode)
 
         views.setImageViewBitmap(
             R.id.widget_background,
             composeWidgetBackground(
-                context, WidgetStyleStore.KEY_PLAYER, cover,
+                context, WidgetStyleStore.KEY_PAD, cover,
                 size.widthDp, (size.heightDp - padTopDp - padBottomDp).toInt(),
                 dark = palette.isDark,
             )

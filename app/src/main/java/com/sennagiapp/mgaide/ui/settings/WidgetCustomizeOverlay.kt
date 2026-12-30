@@ -151,12 +151,14 @@ internal fun rememberWidgetDark(
  * 编辑期间改的是本地草稿：[onApply] 才落盘，[onDismiss] 直接还原。
  * 系统返回（含预测性返回）：面板展开时先收面板；无面板时等同「取消」只退出编辑态，不退出设置页。
  *
+ * @param widgetKey 当前编辑的小组件外观槽位（背景面板三档预览按它烘焙，与桌面端同一份 key）
  * @param customizeContent 自定义面板里的外观设置行（深浅模式 / 字号；接收草稿与更新回调）
  * @param preview 小部件预览本体（页面与浮层共用同一份，逐像素重合）
  */
 @Composable
 internal fun WidgetCustomizeOverlay(
     request: WidgetCustomizeRequest,
+    widgetKey: String,
     style: WidgetStyleStore.Style,
     cover: ImageBitmap?,
     onApply: (WidgetStyleStore.Style) -> Unit,
@@ -446,7 +448,7 @@ internal fun WidgetCustomizeOverlay(
                     onPick = { mode -> draftStyle = draftStyle.copy(backgroundMode = mode) },
                     preview = { mode, modifier ->
                         WidgetPreviewBackground(
-                            widgetKey = WidgetStyleStore.KEY_PLAYER,
+                            widgetKey = widgetKey,
                             cover = cover,
                             dark = draftDark,
                             backgroundMode = mode,

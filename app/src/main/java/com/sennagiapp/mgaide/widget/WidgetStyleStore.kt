@@ -20,17 +20,40 @@ object WidgetStyleStore {
 
     // 2026-12-12 小部件精简：只剩手机 4×2 与平板 2×1 两个播放控制小部件，
     // 歌词 / 快捷 2×2 / 快捷 1×1 已删除，对应的外观槽位也一并去掉。
+    //
+    // 2026-12-30 用户「每个小组件的编辑要独立，不要影响所有生效」：
+    // 六种桌面小组件（安卓 4×2 / 安卓 Pad 2×1 / 小米 2×2 / 小米 4×2 / 小米 2×1 标题版 /
+    // 小米 2×1 封面版）各占一个独立外观槽位，编辑任意一个只写它自己的槽位、只刷新它自己；
+    // 旧版全局单槽 player 只作存量数据回落：新槽位没写过时继承旧值，写过之后各槽位互不影响。
     const val KEY_PLAYER = "player"
+    const val KEY_WIDE = "player_wide"
+    const val KEY_PAD = "player_pad"
+    const val KEY_XIAOMI_COMPACT = "xiaomi_compact"
+    const val KEY_XIAOMI_WIDE = "xiaomi_wide"
+    const val KEY_XIAOMI_BAR_TITLE = "xiaomi_bar_title"
+    const val KEY_XIAOMI_BAR_COVER = "xiaomi_bar_cover"
 
     private const val PREFS = "widget_style_prefs"
     private const val KEY_LAYOUT_MODE = "layout_mode"
     private const val KEY_INTRO_SWIPE_HINT_SHOWN = "intro_swipe_hint_shown"
 
-    fun loadLayoutMode(context: Context): Int =
-        prefs(context).getInt(KEY_LAYOUT_MODE, 0).coerceIn(0, 4)
+    /**
+     * 读取某个小组件槽位的「适应布局」档位（0..4）。
+     * 自己槽位写过就用自己；没写过时回落旧版全局 layout_mode，老用户升级后外观不突变。
+     */
+    fun loadLayoutMode(context: Context, key: String): Int {
+        val p = prefs(context)
+        val own = "layout_mode_$key"
+        val mode = when {
+            p.contains(own) -> p.getInt(own, 0)
+            key != KEY_PLAYER && p.contains(KEY_LAYOUT_MODE) -> p.getInt(KEY_LAYOUT_MODE, 0)
+            else -> 0
+        }
+        return mode.coerceIn(0, 4)
+    }
 
-    fun saveLayoutMode(context: Context, mode: Int) {
-        prefs(context).edit().putInt(KEY_LAYOUT_MODE, mode.coerceIn(0, 4)).apply()
+    fun saveLayoutMode(context: Context, key: String, mode: Int) {
+        prefs(context).edit().putInt("layout_mode_$key", mode.coerceIn(0, 4)).apply()
     }
 
     /** 小组件引导页首次进入的「自动来回切页」提示是否已经播过（只提示一次）。 */
@@ -140,17 +163,35 @@ object WidgetStyleStore {
 
     fun loadStyle(context: Context, key: String): Style {
         val p = prefs(context)
+        // 各小组件独立槽位：自己的键没写过时回落旧版全局 player 槽（老用户存量外观不丢），
+        // 一旦写过自己的键就只认自己的，不再受其他小组件影响。
+        fun float(name: String, default: Float): Float {
+            val own = "$name$key"
+            val legacy = "$name$KEY_PLAYER"
+            return when {
+                p.contains(own) -> p.getFloat(own, default)
+                key != KEY_PLAYER && p.contains(legacy) -> p.getFloat(legacy, default)
+                else -> default
+            }
+        }
+        fun text(name: String, default: String): String {
+            val own = "$name$key"
+            val legacy = "$name$KEY_PLAYER"
+            return when {
+                p.contains(own) -> p.getString(own, default) ?: default
+                key != KEY_PLAYER && p.contains(legacy) -> p.getString(legacy, default) ?: default
+                else -> default
+            }
+        }
         return Style(
-            textScale = p.getFloat("text_scale_$key", 1f).coerceIn(0.8f, 1.4f),
-            wallpaperBlur = p.getFloat("blur_$key", BLUR_DEFAULT).coerceIn(0f, 24f),
+            textScale = float("text_scale_", 1f).coerceIn(0.8f, 1.4f),
+            wallpaperBlur = float("blur_", BLUR_DEFAULT).coerceIn(0f, 24f),
             themeMode = runCatching {
-                ThemeMode.valueOf(p.getString("theme_$key", ThemeMode.FOLLOW_SYSTEM.name)!!)
+                ThemeMode.valueOf(text("theme_", ThemeMode.FOLLOW_SYSTEM.name))
             }.getOrDefault(ThemeMode.FOLLOW_SYSTEM),
-            layoutMode = loadLayoutMode(context),
+            layoutMode = loadLayoutMode(context, key),
             backgroundMode = runCatching {
-                BackgroundMode.valueOf(
-                    p.getString("bg_mode_$key", BackgroundMode.FOLLOW_COVER.name)!!
-                )
+                BackgroundMode.valueOf(text("bg_mode_", BackgroundMode.FOLLOW_COVER.name))
             }.getOrDefault(BackgroundMode.FOLLOW_COVER),
         )
     }
@@ -161,28 +202,36 @@ object WidgetStyleStore {
             .putFloat("blur_$key", style.wallpaperBlur)
             .putString("theme_$key", style.themeMode.name)
             .putString("bg_mode_$key", style.backgroundMode.name)
+            .putInt("layout_mode_$key", style.layoutMode.coerceIn(0, 4))
             .apply()
     }
 
-    val appearanceKeys = listOf(KEY_PLAYER)
+    val appearanceKeys = listOf(
+        KEY_WIDE,
+        KEY_PAD,
+        KEY_XIAOMI_COMPACT,
+        KEY_XIAOMI_WIDE,
+        KEY_XIAOMI_BAR_TITLE,
+        KEY_XIAOMI_BAR_COVER,
+    )
 
     /**
-     * 融合列表是全局入口（不绑定某一预览页）：深浅模式 / 字号 / 背景模式一次写到三种
-     * 小部件，保证桌面与每一页预览都一致。壁纸已不提供自定义，故只同步这三项。
+     * 把外观写到指定小组件自己的槽位（深浅模式 / 字号 / 背景模式）。
+     * 2026-12-30 用户「每个小组件的编辑要独立，不要影响所有生效」：只写 [key] 这一个槽位，
+     * 其余小组件保持各自已保存的外观不动（不再有全局同步写）。
      */
-    fun saveAppearanceToAll(
+    fun saveAppearance(
         context: Context,
+        key: String,
         themeMode: ThemeMode,
         textScale: Float,
         backgroundMode: BackgroundMode,
     ) {
-        val editor = prefs(context).edit()
-        appearanceKeys.forEach { key ->
-            editor.putFloat("text_scale_$key", textScale)
-            editor.putString("theme_$key", themeMode.name)
-            editor.putString("bg_mode_$key", backgroundMode.name)
-        }
-        editor.apply()
+        prefs(context).edit()
+            .putFloat("text_scale_$key", textScale)
+            .putString("theme_$key", themeMode.name)
+            .putString("bg_mode_$key", backgroundMode.name)
+            .apply()
         revision++
     }
 

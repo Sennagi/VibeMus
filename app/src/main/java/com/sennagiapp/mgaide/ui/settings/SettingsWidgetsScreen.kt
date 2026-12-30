@@ -169,12 +169,17 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
         if (isLargeScreen) listOf(WidgetPreviewKind.PAD_2X1)
         else listOf(WidgetPreviewKind.WIDE_4X2)
     }
+    // 本页只展示当前设备对应的那一种小组件；编辑只读写它自己的外观槽位，
+    // 不影响小米小组件等其他规格（2026-12-30 用户「每个小组件的编辑要独立，不要影响所有生效」）。
+    val styleKey = kinds.first().styleKey
     val pagerState = rememberPagerState(pageCount = { kinds.size })
 
     // 外观变更计数：改档后自增，逼预览重读（key 不变只靠 remember 刷不出来）
     var appearanceRevision by remember { mutableIntStateOf(0) }
 
-    var layoutMode by remember { mutableIntStateOf(WidgetStyleStore.loadLayoutMode(context)) }
+    var layoutMode by remember(styleKey) {
+        mutableIntStateOf(WidgetStyleStore.loadLayoutMode(context, styleKey))
+    }
     val layoutLabels = listOf(
         tr("标准", ja = "標準", en = "Standard", hk = "標準"),
         "4×6",
@@ -183,15 +188,15 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
         tr("4×7 无字", ja = "4×7 文字なし", en = "4×7 no text", hk = "4×7 無字"),
     )
 
-    // 外观当前值以 player 槽位为准（saveAppearanceToAll 保证各槽位一致）
-    val baseStyle = remember(appearanceRevision) {
-        WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER)
+    // 外观当前值取本页小组件自己的槽位（各规格独立保存，互不覆盖）
+    val baseStyle = remember(styleKey, appearanceRevision) {
+        WidgetStyleStore.loadStyle(context, styleKey)
     }
     var themeMode by remember(appearanceRevision) { mutableStateOf(baseStyle.themeMode) }
     var textScale by remember(appearanceRevision) { mutableStateOf(baseStyle.textScale) }
     var backgroundMode by remember(appearanceRevision) { mutableStateOf(baseStyle.backgroundMode) }
 
-    // 外观落到磁盘并刷新桌面：改字号/深浅/背景/布局都走这里
+    // 外观落到磁盘并刷新桌面：改字号/深浅/背景/布局都走这里，只写当前小组件的槽位
     fun applyAppearance(
         mode: Int = layoutMode,
         theme: WidgetStyleStore.ThemeMode = themeMode,
@@ -202,8 +207,8 @@ internal fun SettingsWidgetsScreen(onBack: () -> Unit) {
         themeMode = theme
         textScale = scale
         backgroundMode = bg
-        WidgetStyleStore.saveLayoutMode(context, mode)
-        WidgetStyleStore.saveAppearanceToAll(context, theme, scale, bg)
+        WidgetStyleStore.saveLayoutMode(context, styleKey, mode)
+        WidgetStyleStore.saveAppearance(context, styleKey, theme, scale, bg)
         appearanceRevision++
         // 合成多尺寸背景是重活，别占主线程；桌面刷新自己吞异常
         CoroutineScope(Dispatchers.IO).launch {
@@ -481,23 +486,23 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
 
     // 外观变更计数：改档后自增，逼预览重读
     var appearanceRevision by remember { mutableIntStateOf(0) }
-    val baseStyle = remember(appearanceRevision) {
-        WidgetStyleStore.loadStyle(context, WidgetStyleStore.KEY_PLAYER)
+    // 四种小米小组件各读自己的外观槽位（深浅 / 字号 / 背景），互不影响：
+    // 编辑 2×2 不会改到 4×2 或两个 2×1，也不会波及安卓小组件。
+    // 小米小组件不套适应布局留白（layoutMode 固定 0）。
+    val previewStyles = remember(appearanceRevision) {
+        cards.associate { card ->
+            card.kind to WidgetStyleStore.loadStyle(context, card.kind.styleKey).copy(layoutMode = 0)
+        }
     }
-    var themeMode by remember(appearanceRevision) { mutableStateOf(baseStyle.themeMode) }
-    var textScale by remember(appearanceRevision) { mutableStateOf(baseStyle.textScale) }
-    var backgroundMode by remember(appearanceRevision) { mutableStateOf(baseStyle.backgroundMode) }
 
-    // 外观落到磁盘并刷新桌面（与桌面小组件共享同一份外观设置）
+    // 外观落到当前编辑的那一种小米小组件自己的槽位并刷新桌面：只写它一个，其他规格保持原样
     fun applyAppearance(
-        theme: WidgetStyleStore.ThemeMode = themeMode,
-        scale: Float = textScale,
-        bg: WidgetStyleStore.BackgroundMode = backgroundMode,
+        key: String,
+        theme: WidgetStyleStore.ThemeMode,
+        scale: Float,
+        bg: WidgetStyleStore.BackgroundMode,
     ) {
-        themeMode = theme
-        textScale = scale
-        backgroundMode = bg
-        WidgetStyleStore.saveAppearanceToAll(context, theme, scale, bg)
+        WidgetStyleStore.saveAppearance(context, key, theme, scale, bg)
         appearanceRevision++
         CoroutineScope(Dispatchers.IO).launch {
             MusicWidgetCore.refreshAll(context)
@@ -513,8 +518,6 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
     }
     val previewTitle = title ?: tr("歌曲名", ja = "曲名", en = "Song title", hk = "歌曲名")
     val previewArtist = artist ?: tr("未知艺术家", ja = "不明なアーティスト", en = "Unknown artist", hk = "未知藝術家")
-    // 小米小组件不套适应布局留白（layoutMode 固定 0）；字号与安卓页同源，跟随「字号」设置
-    val previewStyle = baseStyle.copy(layoutMode = 0)
 
     val widgetBounds = remember { mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
     var customizeRequest by remember { mutableStateOf<WidgetCustomizeRequest?>(null) }
@@ -555,7 +558,7 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
                                                 kind = card.kind,
                                                 title = card.title,
                                                 sizeLabel = card.sizeLabel,
-                                                style = previewStyle,
+                                                style = previewStyles.getValue(card.kind),
                                                 cover = cover,
                                                 titleText = previewTitle,
                                                 artistText = previewArtist,
@@ -583,12 +586,20 @@ internal fun SettingsXiaomiWidgetsScreen(onBack: () -> Unit) {
         }
 
         customizeRequest?.let { request ->
+            // 浮层只绑定当前编辑的那一张卡：样式取它自己的槽位，应用只写它自己的槽位
+            val kind = cards[request.page].kind
             WidgetCustomizeOverlay(
                 request = request,
-                style = previewStyle,
+                widgetKey = kind.styleKey,
+                style = previewStyles.getValue(kind),
                 cover = cover,
                 onApply = { applied ->
-                    applyAppearance(theme = applied.themeMode, scale = applied.textScale, bg = applied.backgroundMode)
+                    applyAppearance(
+                        key = kind.styleKey,
+                        theme = applied.themeMode,
+                        scale = applied.textScale,
+                        bg = applied.backgroundMode,
+                    )
                 },
                 onSettled = { customizeSettled = true },
                 onDismiss = {
@@ -781,6 +792,20 @@ private fun XiaomiWidgetStaggerCard(
     }
 }
 
+/**
+ * 每种预览对应的独立外观槽位（2026-12-30 用户「每个小组件的编辑要独立，不要影响所有生效」）：
+ * 设置页读写样式、预览烘焙背景、桌面端渲染都按这个 key 走同一槽位。
+ */
+private val WidgetPreviewKind.styleKey: String
+    get() = when (this) {
+        WidgetPreviewKind.WIDE_4X2 -> WidgetStyleStore.KEY_WIDE
+        WidgetPreviewKind.PAD_2X1 -> WidgetStyleStore.KEY_PAD
+        WidgetPreviewKind.XIAOMI_2X2 -> WidgetStyleStore.KEY_XIAOMI_COMPACT
+        WidgetPreviewKind.XIAOMI_4X2 -> WidgetStyleStore.KEY_XIAOMI_WIDE
+        WidgetPreviewKind.XIAOMI_BAR_TITLE -> WidgetStyleStore.KEY_XIAOMI_BAR_TITLE
+        WidgetPreviewKind.XIAOMI_BAR_COVER -> WidgetStyleStore.KEY_XIAOMI_BAR_COVER
+    }
+
 /** 按预览种类分发到对应的小部件预览（页面与自定义浮层共用同一份，逐像素重合）。 */
 @Composable
 private fun WidgetPreviewForKind(
@@ -792,9 +817,11 @@ private fun WidgetPreviewForKind(
     cover: ImageBitmap?,
     modifier: Modifier = Modifier,
 ) {
+    // 各规格用自己槽位的 key 烘背景：编辑 A 小组件的背景档位不会让 B 的预览跟着变
+    val widgetKey = kind.styleKey
     when (kind) {
         WidgetPreviewKind.WIDE_4X2 -> WidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             title = title,
@@ -805,7 +832,7 @@ private fun WidgetPreviewForKind(
             modifier = modifier,
         )
         WidgetPreviewKind.PAD_2X1 -> WidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             title = title,
@@ -816,7 +843,7 @@ private fun WidgetPreviewForKind(
             modifier = modifier,
         )
         WidgetPreviewKind.XIAOMI_4X2 -> WidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             title = title,
@@ -827,7 +854,7 @@ private fun WidgetPreviewForKind(
             modifier = modifier,
         )
         WidgetPreviewKind.XIAOMI_2X2 -> XiaomiCompactWidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             title = title,
@@ -837,7 +864,7 @@ private fun WidgetPreviewForKind(
             modifier = modifier,
         )
         WidgetPreviewKind.XIAOMI_BAR_TITLE -> XiaomiBarTitleWidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             title = title,
@@ -847,7 +874,7 @@ private fun WidgetPreviewForKind(
             modifier = modifier,
         )
         WidgetPreviewKind.XIAOMI_BAR_COVER -> XiaomiBarCoverWidgetPreview(
-            widgetKey = WidgetStyleStore.KEY_PLAYER,
+            widgetKey = widgetKey,
             style = style,
             dark = dark,
             isPlaying = true,
@@ -1131,6 +1158,7 @@ private fun WidgetIntroPage(
         customizeRequest?.let { request ->
             WidgetCustomizeOverlay(
                 request = request,
+                widgetKey = kinds[request.page].styleKey,
                 style = style,
                 cover = cover,
                 onApply = onApplyStyle,
